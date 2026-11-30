@@ -93,8 +93,6 @@ export function Associados() {
   const [deleteTarget, setDeleteTarget] = useState<Associado | null>(null);
   const [form, setForm] = useState<Partial<Associado>>({});
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
-  const [softruckDevices, setSoftruckDevices] = useState<SoftruckRecord[]>([]);
-  const [softruckUsers, setSoftruckUsers] = useState<SoftruckRecord[]>([]);
   const [softruckTotalCount, setSoftruckTotalCount] = useState(0);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -195,36 +193,26 @@ export function Associados() {
         return payload.data;
       };
 
-      // Amostra controlada de 10 veículos. A V5 já devolve os vínculos
-      // devices, enterprise e last_gps dentro de cada veículo.
+      // Amostra controlada de 10 veículos. A V5 devolve os vínculos
+      // do próprio veículo (dispositivo, titular/usuário e empresa quando houver).
       const vehicleResponse = await fetchResource('vehicles', 1, undefined, 10);
       const vehicleEnvelope = asRecord(vehicleResponse);
       const vehicles = rowsFrom(vehicleResponse);
-      const devices = vehicles.flatMap((vehicle) => relationRows(vehicle, ['devices']));
-      const users = vehicles
-        .map((vehicle) => firstText(asRecord(vehicle.attributes).user_names))
-        .filter(Boolean)
-        .flatMap((names) => names.split(';').map((name) => name.trim()).filter(Boolean))
-        .filter((name, index, all) => all.indexOf(name) === index)
-        .map((name) => ({ name }));
-      const results: [SoftruckRecord[], SoftruckRecord[], SoftruckRecord[]] = [vehicles, devices, users];
-
+      // Na Softruck, o veículo é a entidade central. Dispositivo, titular e empresa
+      // são vínculos/dados relacionados ao próprio veículo e não cadastros independentes
+      // que o MovSat deva interpretar ou classificar nesta etapa.
       const snapshot = {
-        vehicles: results[0],
-        devices: results[1],
-        users: results[2],
+        vehicles,
         count: Number(vehicleEnvelope.count ?? vehicles.length),
       };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'sample_10', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a amostra: ' + cacheError.message);
-      setSoftruckVehicles(results[0]);
-      setSoftruckDevices(results[1]);
-      setSoftruckUsers(results[2]);
+      setSoftruckVehicles(vehicles);
       setSoftruckTotalCount(Number(snapshot.count ?? results[0].length));
       setSoftruckLoaded(true);
-      toast.success('Amostra Softruck salva: ' + results[0].length + ' veículos, com vínculos e dados de GPS. Total informado pela API: ' + snapshot.count + '.');
+      toast.success('Amostra Softruck salva: ' + vehicles.length + ' veículos com seus vínculos. Total informado pela API: ' + snapshot.count + '.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -246,8 +234,6 @@ export function Associados() {
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
       setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
-      setSoftruckDevices(Array.isArray(snapshot.devices) ? snapshot.devices.map(asRecord) : []);
-      setSoftruckUsers(Array.isArray(snapshot.users) ? snapshot.users.map(asRecord) : []);
       setSoftruckTotalCount(Number(snapshot.count ?? (Array.isArray(snapshot.vehicles) ? snapshot.vehicles.length : 0)));
       setSoftruckLoaded(true);
     })();
@@ -402,7 +388,7 @@ export function Associados() {
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Softruck</h2>
                 <Badge color="blue">somente leitura</Badge>
               </div>
-              <p className="mt-1 text-sm text-slate-500">Amostra inicial de até 10 veículos, dispositivos e usuários da Softruck. Os resultados ficam salvos no MovSat para continuar o trabalho depois.</p>
+              <p className="mt-1 text-sm text-slate-500">Amostra inicial de até 10 veículos da Softruck, preservando os vínculos retornados para cada veículo. Os resultados ficam salvos no MovSat para continuar o trabalho depois.</p>
             </div>
             <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
               {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
@@ -435,8 +421,8 @@ export function Associados() {
                     <tr>
                       <th className="px-3 py-3">Placa</th>
                       <th className="px-3 py-3">Veículo</th>
-                      <th className="px-3 py-3">Rastreador / identificador</th>
-                      <th className="px-3 py-3">Titular</th>
+                      <th className="px-3 py-3">Dispositivo</th>
+                      <th className="px-3 py-3">Titular / vínculo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -459,6 +445,7 @@ export function Associados() {
                         const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
                         const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
+                        const enterprise = softruckLabel(vehicle, ['enterprise_name', 'enterprise', 'company_name', 'company']);
                         return (
                           <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
                             <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
@@ -473,6 +460,7 @@ export function Associados() {
                             </td>
                             <td className="px-3 py-3">
                               <div>{holder || 'Titular não retornado pela API'}</div>
+                              {enterprise && <div className="mt-1 text-xs text-slate-500">Empresa/frota: {enterprise}</div>}
                               {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
                             </td>
                           </tr>
@@ -482,7 +470,7 @@ export function Associados() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">Campos de vínculo ausentes na resposta Softruck aparecem como “não retornado”, sem serem classificados como ausência de rastreador ou titular.</p>
+              <p className="mt-2 text-xs text-slate-500">O veículo é a unidade central desta integração. Titular, dispositivo e empresa/frota são tratados como vínculos do veículo; quando a API não retornar um vínculo, ele aparece como “não retornado”, sem inferência.</p>
             </>
           )}
         </section>
