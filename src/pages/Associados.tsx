@@ -193,29 +193,27 @@ export function Associados() {
         return payload.data;
       };
 
-      // Amostra controlada de 10 veículos. A V5 devolve os vínculos
-      // do próprio veículo (dispositivo, titular/usuário e empresa quando houver).
-      const vehicleResponse = await fetchResource('vehicles', 1, undefined, 10);
-      const vehicleEnvelope = asRecord(vehicleResponse);
-      const vehicles = rowsFrom(vehicleResponse);
-      // Na Softruck, o veículo é a entidade central. Dispositivo, titular e empresa
-      // são vínculos/dados relacionados ao próprio veículo e não cadastros independentes
-      // que o MovSat deva interpretar ou classificar nesta etapa.
-      const { data: previousCache } = await supabase.from('softruck_fleet_cache')
-        .select('payload').eq('cache_key', 'sample_10').maybeSingle();
-      const previousSnapshot = asRecord(previousCache?.payload);
-      const snapshot = {
-        vehicles,
-        count: Number(vehicleEnvelope.count ?? vehicles.length),
-      };
+      // Busca paginada de toda a frota retornada pela API Softruck V5.
+      const pageSize = 100;
+      const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
+      const firstEnvelope = asRecord(firstResponse);
+      const totalCount = Number(firstEnvelope.count ?? rowsFrom(firstResponse).length);
+      const vehicles = [...rowsFrom(firstResponse)];
+      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+      for (let page = 2; page <= totalPages; page += 1) {
+        const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
+        vehicles.push(...rowsFrom(pageResponse));
+      }
+      // Guarda a frota completa e seus relacionamentos no cache do MovSat.
+      const snapshot = { vehicles, count: totalCount };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
-        cache_key: 'sample_10', payload: snapshot, updated_at: new Date().toISOString(),
+        cache_key: 'full_fleet', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
-      if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a amostra: ' + cacheError.message);
+      if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a frota: ' + cacheError.message);
       setSoftruckVehicles(vehicles);
-      setSoftruckTotalCount(Number(snapshot.count ?? vehicles.length));
+      setSoftruckTotalCount(totalCount);
       setSoftruckLoaded(true);
-      toast.success('Amostra Softruck salva: ' + vehicles.length + ' veículos com seus vínculos. Total informado pela API: ' + snapshot.count + '.');
+      toast.success('Frota Softruck carregada: ' + vehicles.length + ' de ' + totalCount + ' veículos.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -357,7 +355,7 @@ export function Associados() {
     let active = true;
     void (async () => {
       const { data: cached, error } = await supabase.from('softruck_fleet_cache')
-        .select('payload').eq('cache_key', 'sample_10').maybeSingle();
+        .select('payload').eq('cache_key', 'full_fleet').maybeSingle();
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
       setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
@@ -533,7 +531,7 @@ export function Associados() {
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
-                <span className="text-xs text-slate-500">Usa somente a amostra consultada de até 10 veículos.</span>
+                <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
               </div>
               <div className="mb-3 max-w-sm">
                 <input className="input" value={softruckSearch} onChange={(event) => setSoftruckSearch(event.target.value)} placeholder="Buscar placa, modelo ou titular na Softruck..." />
