@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
   const softruckUsername = Deno.env.get("SOFTRUCK_API_USERNAME");
   const softruckPassword = Deno.env.get("SOFTRUCK_PASSWORD");
   // The panel's static public-key identifies the organization; it is not a Bearer token.
-  const softruckBaseUrl = (Deno.env.get("SOFTRUCK_API_BASE_URL") ?? "https://api.app.softruck.com/api/v5").replace(/\/$/, "");
+  const softruckBaseUrl = "https://api.app.softruck.com/api/v5";
 
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     return jsonResponse(req, 500, { error: "server_configuration_missing" });
