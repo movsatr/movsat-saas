@@ -175,8 +175,8 @@ export function Associados() {
 
       const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
-      const fetchResource = async (resource: string, page: number, id?: string) => {
-        const query = new URLSearchParams({ resource, page: String(page), limit: '100' });
+      const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
+        const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
         if (id) query.set('id', id);
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
@@ -211,11 +211,13 @@ export function Associados() {
         return collected;
       };
 
-      const results = await Promise.all([
-        fetchAll('vehicles'),
-        fetchAll('devices'),
-        fetchAll('users'),
+      // Amostra controlada: somente 10 registros por recurso nesta etapa.
+      const sampleResults = await Promise.all([
+        fetchResource('vehicles', 1, undefined, 10),
+        fetchResource('devices', 1, undefined, 10),
+        fetchResource('users', 1, undefined, 10),
       ]);
+      const results = sampleResults.map(rowsFrom) as [SoftruckRecord[], SoftruckRecord[], SoftruckRecord[]];
 
       // The v2 API exposes vehicle-device and vehicle-user associations separately.
       // Resolve those links by their IDs instead of guessing from the plate.
@@ -227,7 +229,7 @@ export function Associados() {
             const currentIndex = nextVehicleIndex++;
             const vehicle = results[0][currentIndex];
             const vehicleId = softruckId(vehicle);
-            if (!/^[a-zA-Z0-9]{15}$/.test(vehicleId)) continue;
+            if (!vehicleId) continue;
 
             const [deviceResult, userResult] = await Promise.allSettled([
               fetchAll('vehicle_devices', vehicleId),
@@ -265,11 +267,16 @@ export function Associados() {
       );
       await Promise.all(associationWorkers);
 
+      const snapshot = { vehicles: results[0], devices: results[1], users: results[2] };
+      const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
+        cache_key: 'sample_10', payload: snapshot, updated_at: new Date().toISOString(),
+      }, { onConflict: 'cache_key' });
+      if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a amostra: ' + cacheError.message);
       setSoftruckVehicles(results[0]);
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
       setSoftruckLoaded(true);
-      toast.success('Softruck consultada: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários.');
+      toast.success('Amostra Softruck salva: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -281,6 +288,22 @@ export function Associados() {
 
 
   useEffect(() => { void loadData(); }, [loadData]);
+
+  useEffect(() => {
+    if (role !== 'administrador' && role !== 'diretoria') return;
+    let active = true;
+    void (async () => {
+      const { data: cached, error } = await supabase.from('softruck_fleet_cache')
+        .select('payload').eq('cache_key', 'sample_10').maybeSingle();
+      if (!active || error || !cached?.payload) return;
+      const snapshot = asRecord(cached.payload);
+      setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
+      setSoftruckDevices(Array.isArray(snapshot.devices) ? snapshot.devices.map(asRecord) : []);
+      setSoftruckUsers(Array.isArray(snapshot.users) ? snapshot.users.map(asRecord) : []);
+      setSoftruckLoaded(true);
+    })();
+    return () => { active = false; };
+  }, [role]);
 
   const toggleRow = (id: string) => {
     setExpandedRows((prev) => {
