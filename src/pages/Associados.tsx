@@ -210,7 +210,7 @@ export function Associados() {
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a amostra: ' + cacheError.message);
       setSoftruckVehicles(vehicles);
-      setSoftruckTotalCount(Number(snapshot.count ?? results[0].length));
+      setSoftruckTotalCount(Number(snapshot.count ?? vehicles.length));
       setSoftruckLoaded(true);
       toast.success('Amostra Softruck salva: ' + vehicles.length + ' veículos com seus vínculos. Total informado pela API: ' + snapshot.count + '.');
     } catch (error) {
