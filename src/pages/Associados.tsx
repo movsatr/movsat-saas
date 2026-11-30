@@ -221,7 +221,7 @@ export function Associados() {
       // Resolve those links by their IDs instead of guessing from the plate.
       let nextVehicleIndex = 0;
       const associationWorkers = Array.from(
-        { length: Math.min(6, results[0].length) },
+        { length: Math.min(2, results[0].length) },
         async () => {
           while (nextVehicleIndex < results[0].length) {
             const currentIndex = nextVehicleIndex++;
