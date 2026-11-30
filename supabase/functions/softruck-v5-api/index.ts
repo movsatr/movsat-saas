@@ -171,7 +171,7 @@ Deno.serve(async (req: Request) => {
       vehicleQuery.set("sort[plate]", "1");
       query.delete("page");
       query.delete("limit");
-      query.set("q", btoa(vehicleQuery.toString()));
+      // URLSearchParams percent-encode os colchetes, mas a Softruck V5 envia os filtros\n      // com os colchetes literais dentro do valor Base64. Normalizar antes do btoa.\n      query.set("q", btoa(decodeURIComponent(vehicleQuery.toString())));
     }
 
     if (resource === "tracking") {
