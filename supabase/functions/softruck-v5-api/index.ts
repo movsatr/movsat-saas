@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const query = new URLSearchParams();
-    query.set("page", String(page));
+    query.set("page", String(page - 1));
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
       source: "softruck_api_v2",
       resource,
       endpoint: pathBuilder(id),
-      query: { page, limit },
+      query: { page: page - 1, limit },
       data,
     });
   } catch (error) {
