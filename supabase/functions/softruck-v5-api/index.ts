@@ -50,17 +50,19 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const softruckToken = Deno.env.get("SOFTRUCK_API_TOKEN") ?? Deno.env.get("SOFTRUCK_V5_API_TOKEN");
-  const softruckPublicKey = Deno.env.get("SOFTRUCK_API_PUBLIC_KEY");
+  const softruckUsername = Deno.env.get("SOFTRUCK_API_USERNAME");
+  const softruckPassword = Deno.env.get("SOFTRUCK_PASSWORD");
+  // The panel's static public-key identifies the organization; it is not a Bearer token.
+  const softruckPublicKey = Deno.env.get("SOFTRUCK_API_PUBLIC_KEY") ?? Deno.env.get("SOFTRUCK_API_TOKEN");
   const softruckBaseUrl = (Deno.env.get("SOFTRUCK_API_BASE_URL") ?? "https://api.softruck.com/v2").replace(/\/$/, "");
 
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     return jsonResponse(req, 500, { error: "server_configuration_missing" });
   }
-  if (!softruckToken) {
+  if (!softruckUsername || !softruckPassword || !softruckPublicKey) {
     return jsonResponse(req, 503, {
-      error: "softruck_api_token_not_configured",
-      required_secret: "SOFTRUCK_API_TOKEN",
+      error: "softruck_credentials_not_configured",
+      required_secrets: ["SOFTRUCK_API_USERNAME", "SOFTRUCK_PASSWORD", "SOFTRUCK_API_PUBLIC_KEY"],
     });
   }
 
@@ -115,19 +117,12 @@ Deno.serve(async (req: Request) => {
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
-      query.set("attributes", "batch,plate,code,vin,type,brand,model,year,description,registration_number,color,deactivated_at");
-      query.set("includes[devices]", "*");
-      query.set("includes[users]", "*");
+      // Baseline request: the v2 endpoint expects attributes/includes as arrays/objects.
+      // Omit both until the plain list request is confirmed; wildcard query params cause HTTP 400.
     } else if (resource === "devices") {
-      query.set("attributes", "name,imei,batch,created_at,updated_at,code");
     } else if (resource === "users") {
-      query.set("attributes", "username,email,name,phone1,phone2,document_number,cpf,created_at,updated_at,deactivated_at");
     } else if (resource === "vehicle_devices") {
-      query.set("attributes", "created_at,deleted_at,is_main_device");
-      query.set("includes[device]", "*");
     } else if (resource === "vehicle_users") {
-      query.set("attributes", "created_at,deleted_at,nature");
-      query.set("includes[user]", "*");
     } else if (resource === "tracking") {
       const deviceId = incoming.searchParams.get("device_id") ?? "";
       if (!/^[a-zA-Z0-9]{15}$/.test(deviceId)) {
@@ -147,7 +142,6 @@ Deno.serve(async (req: Request) => {
       }
       const days = (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000;
       if (days > 31) return jsonResponse(req, 400, { error: "date_range_too_large", max_days: 32 });
-      query.set("includes[device]", "*");
       query.set("filters[date][gte]", start.replaceAll("-", ""));
       query.set("filters[date][lte]", end.replaceAll("-", ""));
     }
@@ -157,12 +151,36 @@ Deno.serve(async (req: Request) => {
 
     let upstream: Response;
     try {
+      const loginResponse = await fetch(softruckBaseUrl + "/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "public-key": softruckPublicKey,
+        },
+        body: JSON.stringify({ username: softruckUsername, password: softruckPassword }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!loginResponse.ok) {
+        console.error("Softruck login failed", JSON.stringify({ status: loginResponse.status }));
+        return jsonResponse(req, 502, {
+          error: "softruck_login_failed",
+          upstream_status: loginResponse.status,
+          hint: "A Softruck recusou o login. Confira public-key, username e password nos Secrets.",
+        });
+      }
+      const loginData = await loginResponse.json();
+      const accessToken = loginData?.token ?? loginData?.data?.token;
+      if (typeof accessToken !== "string" || !accessToken) {
+        console.error("Softruck login response missing access token");
+        return jsonResponse(req, 502, { error: "softruck_login_token_missing" });
+      }
       upstream = await fetch(upstreamUrl, {
         method: "GET",
         headers: {
-          Authorization: "Bearer " + softruckToken,
+          Authorization: "Bearer " + accessToken,
           Accept: "application/json",
-          ...(softruckPublicKey ? { "public-key": softruckPublicKey } : {}),
+          "public-key": softruckPublicKey,
         },
         signal: AbortSignal.timeout(30000),
       });
@@ -173,11 +191,13 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!upstream.ok) {
-      console.error("Softruck API returned non-2xx", JSON.stringify({ resource, status: upstream.status }));
+      const upstreamDetail = (await upstream.clone().text()).slice(0, 600);
+      console.error("Softruck API returned non-2xx", JSON.stringify({ resource, status: upstream.status, detail: upstreamDetail }));
       return jsonResponse(req, 502, {
         error: "softruck_request_failed",
         resource,
         upstream_status: upstream.status,
+        upstream_detail: upstreamDetail,
         hint: upstream.status === 401 || upstream.status === 403
           ? "Verifique o token Softruck, o SOFTRUCK_API_PUBLIC_KEY (se exigido pela conta) e a URL de produção configurada."
           : undefined,
@@ -196,7 +216,7 @@ Deno.serve(async (req: Request) => {
 
     return jsonResponse(req, 200, {
       ok: true,
-      source: "softruck_api_v2",
+      source: "softruck_api_v2_login",
       resource,
       endpoint: pathBuilder(id),
       query: { page: page - 1, limit },
