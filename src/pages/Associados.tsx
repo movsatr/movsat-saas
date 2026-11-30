@@ -93,7 +93,6 @@ export function Associados() {
   const canSeeFinancial = role === 'diretoria' || role === 'administrador';
 
   const [data, setData] = useState<AssociadoWithRelations[]>([]);
-  const [unassignedVehicles, setUnassignedVehicles] = useState<Array<{ id_externo: string | null; rastreador: { id: string; imei: string; status: string } | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
@@ -152,27 +151,9 @@ export function Associados() {
         else { offset += PAGE_SIZE; }
       }
 
-      const localUnassignedVehicles: Array<{ id_externo: string | null; rastreador: { id: string; imei: string; status: string } | null }> = [];
-      if (role === 'administrador' || role === 'diretoria') {
-        let vehicleOffset = 0;
-        while (true) {
-          const { data: unassignedPage, error: unassignedError } = await supabase
-            .from('veiculos')
-            .select('id_externo, rastreador:rastreadores(id, imei, status)')
-            .is('associado_id', null)
-            .not('id_externo', 'is', null)
-            .range(vehicleOffset, vehicleOffset + PAGE_SIZE - 1);
-          if (unassignedError) throw unassignedError;
-          const page = (unassignedPage ?? []) as unknown as typeof localUnassignedVehicles;
-          localUnassignedVehicles.push(...page);
-          if (page.length < PAGE_SIZE) break;
-          vehicleOffset += PAGE_SIZE;
-        }
-      }
 
       if (mountedRef.current) {
         setData(allAssociados);
-        setUnassignedVehicles(localUnassignedVehicles);
       }
     } catch (err) {
       if (mountedRef.current) {
