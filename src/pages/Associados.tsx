@@ -67,21 +67,6 @@ function softruckId(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id, record.device_id);
 }
 
-function softruckRelatedId(record: SoftruckRecord, relation: string): string {
-  const attributes = asRecord(record.attributes);
-  const direct = firstText(
-    record[relation + "_id"], record[relation + "Id"],
-    attributes[relation + "_id"], attributes[relation + "Id"],
-  );
-  if (direct) return direct;
-  const relationships = asRecord(record.relationships);
-  const rawData = asRecord(relationships[relation]).data;
-  const relationData = asRecord(rawData);
-  return firstText(relationData.id, typeof asRecord(relationships[relation]).data === "string"
-    ? asRecord(relationships[relation]).data
-    : "");
-}
-
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
   const attributes = asRecord(record.attributes);
   return firstText(...fields.map((field) => record[field]), ...fields.map((field) => attributes[field]));
@@ -110,6 +95,7 @@ export function Associados() {
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckDevices, setSoftruckDevices] = useState<SoftruckRecord[]>([]);
   const [softruckUsers, setSoftruckUsers] = useState<SoftruckRecord[]>([]);
+  const [softruckTotalCount, setSoftruckTotalCount] = useState(0);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
   const [softruckError, setSoftruckError] = useState<string | null>(null);
@@ -209,24 +195,6 @@ export function Associados() {
         return payload.data;
       };
 
-      const fetchAll = async (resource: string, id?: string) => {
-        const collected: SoftruckRecord[] = [];
-        for (let page = 1; page <= 500; page += 1) {
-          const responseData = await fetchResource(resource, page, id);
-          const pageRows = rowsFrom(responseData);
-          collected.push(...pageRows);
-          const meta = asRecord(responseData);
-          const metaData = asRecord(meta.meta);
-          const totalPages = Number(meta.total_pages ?? meta.last_page ?? meta.pages ?? metaData.total_pages ?? metaData.last_page ?? 0);
-          if (
-            pageRows.length === 0 ||
-            (totalPages > 0 && page >= totalPages) ||
-            (totalPages <= 0 && pageRows.length < 100)
-          ) break;
-        }
-        return collected;
-      };
-
       // Amostra controlada de 10 veículos. A V5 já devolve os vínculos
       // devices, enterprise e last_gps dentro de cada veículo.
       const vehicleResponse = await fetchResource('vehicles', 1, undefined, 10);
@@ -254,6 +222,7 @@ export function Associados() {
       setSoftruckVehicles(results[0]);
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
+      setSoftruckTotalCount(Number(snapshot.count ?? results[0].length));
       setSoftruckLoaded(true);
       toast.success('Amostra Softruck salva: ' + results[0].length + ' veículos, com vínculos e dados de GPS. Total informado pela API: ' + snapshot.count + '.');
     } catch (error) {
@@ -279,6 +248,7 @@ export function Associados() {
       setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
       setSoftruckDevices(Array.isArray(snapshot.devices) ? snapshot.devices.map(asRecord) : []);
       setSoftruckUsers(Array.isArray(snapshot.users) ? snapshot.users.map(asRecord) : []);
+      setSoftruckTotalCount(Number(snapshot.count ?? (Array.isArray(snapshot.vehicles) ? snapshot.vehicles.length : 0)));
       setSoftruckLoaded(true);
     })();
     return () => { active = false; };
@@ -445,7 +415,7 @@ export function Associados() {
               <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
                   <p className="text-xs text-slate-500">Veículos na Softruck</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
+                  <p className="mt-1 text-xl font-semibold">{(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</p>
                 </div>
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
                   <p className="text-xs text-slate-500">Dispositivos/rastreadores</p>
@@ -473,8 +443,8 @@ export function Associados() {
                     {softruckVehicles
                       .filter((vehicle) => {
                         const plate = softruckPlate(vehicle);
-                        const model = softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']);
-                        const holder = relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
+                        const model = softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name', 'description']);
+                        const holder = softruckLabel(vehicle, ['user_names']) || relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
                         const query = softruckSearch.trim().toLowerCase();
                         return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
                       })
@@ -488,14 +458,14 @@ export function Associados() {
                         const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
                         const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
-                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : firstText(vehicle.user_name, vehicle.owner_name, vehicle.holder_name, vehicle.user_names);
+                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
                         return (
                           <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
                             <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
                             <td className="px-3 py-3">
-                              <div className="font-medium">{[softruckLabel(vehicle, ['brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
-                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
-                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'registration_number']) || '—'}</div>
+                              <div className="font-medium">{[softruckLabel(vehicle, ['brand_name', 'brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
+                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type_name', 'type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
+                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'reference_code', 'registration_number']) || '—'}</div>
                             </td>
                             <td className="px-3 py-3">
                               <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
