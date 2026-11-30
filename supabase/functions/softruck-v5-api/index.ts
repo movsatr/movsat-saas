@@ -142,9 +142,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const id = incoming.searchParams.get("id") ?? "";
-    if ((resource === "vehicle_devices" || resource === "vehicle_users" || resource === "tracking" || resource === "trajectories") &&
-        (!id || !/^[a-zA-Z0-9]{15}$/.test(id))) {
-      return jsonResponse(req, 400, { error: "valid_vehicle_id_required" });
+    if ((resource === "vehicle_devices" || resource === "vehicle_users" || resource === "tracking" || resource === "trajectories") && !id) {
+      return jsonResponse(req, 400, { error: "vehicle_id_required" });
     }
 
     const page = Number(incoming.searchParams.get("page") ?? "1");
