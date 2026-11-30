@@ -47,7 +47,7 @@ let cachedSoftruckToken: string | null = null;
 let cachedSoftruckTokenUntil = 0;
 let softruckLoginInFlight: Promise<{ token?: string; status?: number; retryAfter?: string }> | null = null;
 
-async function getSoftruckToken(baseUrl: string, username: string, password: string, publicKey: string) {
+async function getSoftruckToken(baseUrl: string, username: string, password: string) {
   if (cachedSoftruckToken && Date.now() < cachedSoftruckTokenUntil) {
     return { token: cachedSoftruckToken };
   }
@@ -59,7 +59,7 @@ async function getSoftruckToken(baseUrl: string, username: string, password: str
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        "public-key": publicKey,
+        "api-consumer-version": "front_phoenix-web",
       },
       body: JSON.stringify({ username, password }),
       signal: AbortSignal.timeout(30000),
@@ -95,16 +95,15 @@ Deno.serve(async (req: Request) => {
   const softruckUsername = Deno.env.get("SOFTRUCK_API_USERNAME");
   const softruckPassword = Deno.env.get("SOFTRUCK_PASSWORD");
   // The panel's static public-key identifies the organization; it is not a Bearer token.
-  const softruckPublicKey = Deno.env.get("SOFTRUCK_API_PUBLIC_KEY") ?? Deno.env.get("SOFTRUCK_API_TOKEN");
-  const softruckBaseUrl = (Deno.env.get("SOFTRUCK_API_BASE_URL") ?? "https://api.softruck.com/v2").replace(/\/$/, "");
+  const softruckBaseUrl = (Deno.env.get("SOFTRUCK_API_BASE_URL") ?? "https://api.app.softruck.com/api/v5").replace(/\/$/, "");
 
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     return jsonResponse(req, 500, { error: "server_configuration_missing" });
   }
-  if (!softruckUsername || !softruckPassword || !softruckPublicKey) {
+  if (!softruckUsername || !softruckPassword) {
     return jsonResponse(req, 503, {
       error: "softruck_credentials_not_configured",
-      required_secrets: ["SOFTRUCK_API_USERNAME", "SOFTRUCK_PASSWORD", "SOFTRUCK_API_PUBLIC_KEY"],
+      required_secrets: ["SOFTRUCK_API_USERNAME", "SOFTRUCK_PASSWORD"],
     });
   }
 
@@ -154,7 +153,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const query = new URLSearchParams();
-    query.set("page", String(page - 1));
+    query.set("page", String(page));
     query.set("limit", String(limit));
 
     if (resource === "tracking") {
@@ -185,7 +184,7 @@ Deno.serve(async (req: Request) => {
 
     let upstream: Response;
     try {
-      const login = await getSoftruckToken(softruckBaseUrl, softruckUsername, softruckPassword, softruckPublicKey);
+      const login = await getSoftruckToken(softruckBaseUrl, softruckUsername, softruckPassword);
       if (login.status) {
         console.error("Softruck login failed", JSON.stringify({ status: login.status }));
         return jsonResponse(req, 502, {
@@ -207,7 +206,7 @@ Deno.serve(async (req: Request) => {
         headers: {
           Authorization: "Bearer " + accessToken,
           Accept: "application/json",
-          "public-key": softruckPublicKey,
+          "api-consumer-version": "front_phoenix-web",
         },
         signal: AbortSignal.timeout(30000),
       });
@@ -226,7 +225,7 @@ Deno.serve(async (req: Request) => {
         upstream_status: upstream.status,
         upstream_detail: upstreamDetail,
         hint: upstream.status === 401 || upstream.status === 403
-          ? "Verifique o token Softruck, o SOFTRUCK_API_PUBLIC_KEY (se exigido pela conta) e a URL de produção configurada."
+          ? "A autenticação V5 foi recusada. Confira o usuário e a senha configurados nos Secrets da função."
           : undefined,
       });
     }
@@ -243,7 +242,7 @@ Deno.serve(async (req: Request) => {
 
     return jsonResponse(req, 200, {
       ok: true,
-      source: "softruck_api_v2_login",
+      source: "softruck_api_v5_login",
       resource,
       endpoint: pathBuilder(id),
       query: { page: page - 1, limit },
