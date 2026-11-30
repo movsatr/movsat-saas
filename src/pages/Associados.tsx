@@ -194,8 +194,9 @@ export function Associados() {
 
       const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
-      const fetchResource = async (resource: string, page: number) => {
-        const query = new URLSearchParams({ resource, page: String(page), limit: '10' });
+      const fetchResource = async (resource: string, page: number, id?: string) => {
+        const query = new URLSearchParams({ resource, page: String(page), limit: '100' });
+        if (id) query.set('id', id);
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
           signal: AbortSignal.timeout(45000),
@@ -203,18 +204,30 @@ export function Associados() {
         const payload = await response.json().catch(() => null);
         if (!response.ok || payload?.ok !== true) {
           const detail = String(payload?.error ?? ('HTTP ' + response.status));
-          if (detail === 'softruck_api_token_not_configured') {
-            throw new Error('Token da API Softruck não configurado no Supabase (SOFTRUCK_API_TOKEN).');
+          if (detail === 'softruck_credentials_not_configured') {
+            throw new Error('Credenciais da API Softruck não configuradas nos Secrets do Supabase.');
           }
           throw new Error('Falha na consulta Softruck (' + resource + '): ' + detail);
         }
         return payload.data;
       };
 
-      const fetchAll = async (resource: string) => {
-        // Teste inicial limitado à primeira página, com até 10 registros por recurso.
-        const responseData = await fetchResource(resource, 1);
-        return rowsFrom(responseData);
+      const fetchAll = async (resource: string, id?: string) => {
+        const collected: SoftruckRecord[] = [];
+        for (let page = 1; page <= 500; page += 1) {
+          const responseData = await fetchResource(resource, page, id);
+          const pageRows = rowsFrom(responseData);
+          collected.push(...pageRows);
+          const meta = asRecord(responseData);
+          const metaData = asRecord(meta.meta);
+          const totalPages = Number(meta.total_pages ?? meta.last_page ?? meta.pages ?? metaData.total_pages ?? metaData.last_page ?? 0);
+          if (
+            pageRows.length === 0 ||
+            (totalPages > 0 && page >= totalPages) ||
+            (totalPages <= 0 && pageRows.length < 100)
+          ) break;
+        }
+        return collected;
       };
 
       const results = await Promise.all([
@@ -275,7 +288,7 @@ export function Associados() {
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
       setSoftruckLoaded(true);
-      toast.success('Amostra Softruck consultada: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários (primeira página, até 10 por recurso).');
+      toast.success('Softruck consultada: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -478,7 +491,7 @@ export function Associados() {
                       .filter((vehicle) => {
                         const plate = softruckPlate(vehicle);
                         const model = softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']);
-                        const holder = relationRows(vehicle, ['users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name'])).join(' ');
+                        const holder = relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
                         const query = softruckSearch.trim().toLowerCase();
                         return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
                       })
