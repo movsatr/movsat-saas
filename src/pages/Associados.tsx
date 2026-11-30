@@ -61,6 +61,21 @@ function softruckId(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id, record.device_id);
 }
 
+function softruckRelatedId(record: SoftruckRecord, relation: string): string {
+  const attributes = asRecord(record.attributes);
+  const direct = firstText(
+    record[relation + "_id"], record[relation + "Id"],
+    attributes[relation + "_id"], attributes[relation + "Id"],
+  );
+  if (direct) return direct;
+  const relationships = asRecord(record.relationships);
+  const rawData = asRecord(relationships[relation]).data;
+  const relationData = asRecord(rawData);
+  return firstText(relationData.id, typeof asRecord(relationships[relation]).data === "string"
+    ? asRecord(relationships[relation]).data
+    : "");
+}
+
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
   const attributes = asRecord(record.attributes);
   return firstText(...fields.map((field) => record[field]), ...fields.map((field) => attributes[field]));
@@ -87,13 +102,6 @@ export function Associados() {
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Associado | null>(null);
   const [form, setForm] = useState<Partial<Associado>>({});
-
-  const [atlasContracts, setAtlasContracts] = useState<Record<string, unknown>[]>([]);
-  const [atlasLoading, setAtlasLoading] = useState(false);
-  const [atlasError, setAtlasError] = useState<string | null>(null);
-  const [atlasPage, setAtlasPage] = useState(1);
-  const [atlasCount, setAtlasCount] = useState(0);
-  const [atlasTotalPages, setAtlasTotalPages] = useState(1);
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckDevices, setSoftruckDevices] = useState<SoftruckRecord[]>([]);
   const [softruckUsers, setSoftruckUsers] = useState<SoftruckRecord[]>([]);
@@ -101,9 +109,6 @@ export function Associados() {
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
   const [softruckError, setSoftruckError] = useState<string | null>(null);
   const [softruckSearch, setSoftruckSearch] = useState('');
-  const ATLAS_CONTRACTS_PER_PAGE = 50;
-  const ATLAS_PRODUCT_ID = '283';
-  const ATLAS_PROBE_CONCURRENCY = 8;
 
   const canChangeForm = creating ? canCreate : canEdit;
   const mountedRef = useRef(true);
@@ -178,72 +183,6 @@ export function Associados() {
     }
   }, [role]);
 
-  const loadAtlasContracts = async (page = atlasPage) => {
-    if (role !== 'administrador' && role !== 'diretoria') return;
-    setAtlasLoading(true);
-    setAtlasError(null);
-    try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (sessionError || !token) throw new Error('Sessão inválida. Entre novamente para consultar a Atlas.');
-      const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/atlas-api';
-      const query = new URLSearchParams({
-        resource: 'contract_object_nested',
-        status: 'ATIVO',
-        contract_status: 'ATIVO',
-        page: String(Math.max(1, page)),
-        page_size: String(ATLAS_CONTRACTS_PER_PAGE),
-      });
-      const response = await fetch(baseUrl + '?' + query.toString(), {
-        headers,
-        signal: AbortSignal.timeout(45000),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.ok === false) {
-        throw new Error('Falha na consulta Atlas/Mutual: ' + String(payload?.error ?? ('HTTP ' + response.status)));
-      }
-      const result = payload?.data;
-      const root = asRecord(result);
-      const nested = asRecord(root.data);
-      const rows = Array.isArray(result) ? result
-        : Array.isArray(root.results) ? root.results
-        : Array.isArray(root.data) ? root.data
-        : Array.isArray(nested.results) ? nested.results
-        : Array.isArray(nested.data) ? nested.data
-        : [];
-      const count = Number(root.count ?? root.total ?? nested.count ?? nested.total ?? rows.length);
-      const totalPages = Math.max(1, Math.ceil((Number.isFinite(count) ? count : rows.length) / ATLAS_CONTRACTS_PER_PAGE));
-      const found = (rows as Record<string, unknown>[]).filter((row) => {
-        const products = Array.isArray(row.products_data) ? row.products_data.map(asRecord) : [];
-        return products.some((product) => {
-          const label = [
-            product.product_name,
-            product.subproduct_description,
-            product.subproduct_supplier_code,
-          ].filter((value) => typeof value === 'string').join(' ');
-          return /rastre|track/i.test(label);
-        });
-      }).map((row) => ({
-        id: row.id,
-        person_data: asRecord(row.person_data),
-        vehicle_data: asRecord(row.vehicle_data),
-        contract_data: asRecord(row.contract_data),
-        product_data: Array.isArray(row.products_data) ? row.products_data : [],
-      }));
-
-      setAtlasContracts(found);
-      setAtlasPage(Math.max(1, page));
-      setAtlasCount(found.length);
-      setAtlasTotalPages(totalPages);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Falha ao consultar contratos ativos da Atlas/Mutual.';
-      setAtlasError(message);
-    } finally {
-      setAtlasLoading(false);
-    }
-  };
-
   const loadSoftruckFleet = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
     setSoftruckLoading(true);
@@ -283,6 +222,55 @@ export function Associados() {
         fetchAll('devices'),
         fetchAll('users'),
       ]);
+
+      // The v2 API exposes vehicle-device and vehicle-user associations separately.
+      // Resolve those links by their IDs instead of guessing from the plate.
+      let nextVehicleIndex = 0;
+      const associationWorkers = Array.from(
+        { length: Math.min(6, results[0].length) },
+        async () => {
+          while (nextVehicleIndex < results[0].length) {
+            const currentIndex = nextVehicleIndex++;
+            const vehicle = results[0][currentIndex];
+            const vehicleId = softruckId(vehicle);
+            if (!/^[a-zA-Z0-9]{15}$/.test(vehicleId)) continue;
+
+            const [deviceResult, userResult] = await Promise.allSettled([
+              fetchAll('vehicle_devices', vehicleId),
+              fetchAll('vehicle_users', vehicleId),
+            ]);
+            const deviceAssociations = deviceResult.status === 'fulfilled' ? deviceResult.value : [];
+            const userAssociations = userResult.status === 'fulfilled' ? userResult.value : [];
+
+            const deviceIds = deviceAssociations
+              .map((association) => softruckRelatedId(association, 'device') ||
+                firstText(association.device_id, association.deviceId))
+              .filter(Boolean);
+            const userIds = userAssociations
+              .map((association) => softruckRelatedId(association, 'user') ||
+                firstText(association.user_id, association.userId))
+              .filter(Boolean);
+
+            const embeddedDevices = deviceAssociations.flatMap((association) =>
+              relationRows(association, ['device'])
+            ).filter((device) => softruckLabel(device, ['imei', 'serial', 'identifier', 'code', 'name']));
+            const embeddedUsers = userAssociations.flatMap((association) =>
+              relationRows(association, ['user'])
+            ).filter((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username']));
+
+            vehicle.__devices = [
+              ...embeddedDevices,
+              ...results[1].filter((device) => deviceIds.includes(softruckId(device))),
+            ];
+            vehicle.__users = [
+              ...embeddedUsers,
+              ...results[2].filter((user) => userIds.includes(softruckId(user))),
+            ];
+          }
+        }
+      );
+      await Promise.all(associationWorkers);
+
       setSoftruckVehicles(results[0]);
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
@@ -299,7 +287,6 @@ export function Associados() {
 
 
   useEffect(() => { void loadData(); }, [loadData]);
-  useEffect(() => { if (role === 'administrador' || role === 'diretoria') loadAtlasContracts(1); }, [role]);
 
   const toggleRow = (id: string) => {
     setExpandedRows((prev) => {
@@ -443,71 +430,6 @@ export function Associados() {
 
       {(role === 'administrador' || role === 'diretoria') && (
         <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Atlas/Mutual</h2>
-                <Badge color="slate">origem dos dados</Badge>
-                <Badge color="blue">somente leitura</Badge>
-              </div>
-              <p className="mt-1 text-sm text-slate-500">Veículos com produto identificado como rastreamento nos objetos e contratos ativos da Atlas/Mutual. Não altera os cadastros do MovSat.</p>
-            </div>
-            <Button variant="secondary" onClick={() => loadAtlasContracts(atlasError ? Math.min(atlasPage + 1, atlasTotalPages) : 1)} disabled={atlasLoading || (Boolean(atlasError) && atlasPage >= atlasTotalPages)}>{atlasLoading ? 'Buscando…' : atlasError ? 'Buscar próxima página' : 'Atualizar'}</Button>
-          </div>
-          {atlasLoading && <p className="mb-3 text-sm text-slate-500">Consultando a Atlas…</p>}
-          {atlasError && <p className="mb-3 text-sm text-red-600">{atlasError}</p>}
-          {!atlasError && atlasContracts.length > 0 && (
-            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                <p className="text-xs text-slate-500">Veículos com produto de rastreamento identificado nesta página</p>
-                <p className="mt-1 text-xl font-semibold">{atlasCount.toLocaleString('pt-BR')}</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                <p className="text-xs text-slate-500">Associados distintos na Atlas</p>
-                <p className="mt-1 text-xl font-semibold">{new Set(atlasContracts.map((row) => (row.person_data ?? {}) as Record<string, unknown>).map((person) => String(person.id ?? person.cpf_cnpj ?? person.name ?? '')).filter(Boolean)).size}</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                <p className="text-xs text-slate-500">Veículos com placa</p>
-                <p className="mt-1 text-xl font-semibold">{atlasContracts.filter((row) => Boolean(((row.vehicle_data ?? {}) as Record<string, unknown>).plate)).length}</p>
-              </div>
-            </div>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead><tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700">
-                <th className="px-3 py-3">Associado</th><th className="px-3 py-3">Placa</th><th className="px-3 py-3">Veículo</th><th className="px-3 py-3">Produto</th><th className="px-3 py-3">Contrato</th><th className="px-3 py-3">Status</th>
-              </tr></thead>
-              <tbody>
-                {atlasContracts.map((row, index) => {
-                  const person = (row.person_data ?? {}) as Record<string, unknown>;
-                  const vehicle = (row.vehicle_data ?? {}) as Record<string, unknown>;
-                  const contract = (row.contract_data ?? {}) as Record<string, unknown>;
-                  const products = Array.isArray(row.product_data) ? row.product_data.map(asRecord) : [];
-                  const productNames = products.map((product) => firstText(product.product_name, product.subproduct_description, product.subproduct_supplier_code)).filter(Boolean).join(' • ');
-                  return <tr key={String(row.id ?? index)} className="border-b border-slate-100 dark:border-slate-800">
-                    <td className="px-3 py-3 font-medium">{String(person.name ?? 'Nome não informado pela API')}</td>
-                    
-                    <td className="px-3 py-3 font-mono">{String(vehicle.plate ?? '—')}</td>
-                    <td className="px-3 py-3">{[vehicle.assembler, vehicle.model].filter(Boolean).join(' ') || '—'}</td>
-                    <td className="px-3 py-3">{productNames || '—'}</td>
-                    <td className="px-3 py-3">{String(contract.id ?? contract.contract_id ?? '—')}</td>
-                    <td className="px-3 py-3">{String(contract.status ?? contract.contract_status ?? '—')}</td>
-                  </tr>;
-                })}
-                {!atlasLoading && atlasContracts.length === 0 && !atlasError && <tr><td className="px-3 py-8 text-center text-slate-500" colSpan={6}>Nenhum veículo com produto identificado como rastreamento nesta página.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <Button variant="secondary" disabled={atlasLoading || atlasPage <= 1} onClick={() => loadAtlasContracts(atlasPage - 1)}>Anterior</Button>
-            <span className="text-xs text-slate-500">Página {atlasPage} de {atlasTotalPages} de objetos/contratos ativos — veículos com produto identificado como rastreamento</span>
-            <Button variant="secondary" disabled={atlasLoading || atlasPage >= atlasTotalPages} onClick={() => loadAtlasContracts(atlasPage + 1)}>Próxima</Button>
-          </div>
-        </section>
-      )}
-
-      {(role === 'administrador' || role === 'diretoria') && (
-        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -549,7 +471,6 @@ export function Associados() {
                       <th className="px-3 py-3">Veículo</th>
                       <th className="px-3 py-3">Rastreador / identificador</th>
                       <th className="px-3 py-3">Titular</th>
-                      <th className="px-3 py-3">Atlas/Mutual</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -564,33 +485,38 @@ export function Associados() {
                       .map((vehicle, index) => {
                         const plate = softruckPlate(vehicle);
                         const vehicleId = softruckId(vehicle);
-                        const embeddedDevices = relationRows(vehicle, ['devices', 'device']);
-                        const embeddedUsers = relationRows(vehicle, ['users', 'user', 'owners']);
+                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
+                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
                         const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
                         const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
                         const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
                         const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
-                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : firstText(vehicle.user_name, vehicle.owner_name, vehicle.holder_name);
-                        const atlasMatch = atlasContracts.some((row) => {
-                          const atlasVehicle = asRecord(row.vehicle_data);
-                          return plate && firstText(atlasVehicle.plate).toUpperCase().replace(/[^A-Z0-9]/g, '') === plate;
-                        });
+                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : firstText(vehicle.user_name, vehicle.owner_name, vehicle.holder_name, vehicle.user_names);
                         return (
                           <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
                             <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
-                            <td className="px-3 py-3">{softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']) || 'Não informado'}</td>
-                            <td className="px-3 py-3 font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</td>
-                            <td className="px-3 py-3">{holder || 'Titular não retornado pela API'}</td>
-                            <td className="px-3 py-3">{atlasMatch ? <Badge color="green">Encontrado na página Atlas atual</Badge> : <Badge color="slate">Não localizado nesta página Atlas</Badge>}</td>
+                            <td className="px-3 py-3">
+                              <div className="font-medium">{[softruckLabel(vehicle, ['brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
+                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
+                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'registration_number']) || '—'}</div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
+                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div>{holder || 'Titular não retornado pela API'}</div>
+                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
+                            </td>
                           </tr>
                         );
                       })}
-                    {softruckVehicles.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
+                    {softruckVehicles.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">O cruzamento Atlas/Mutual mostrado aqui considera somente a página Atlas atualmente carregada. Campos de vínculo ausentes na resposta Softruck aparecem como “não retornado”, sem serem classificados como ausência de rastreador ou titular.</p>
+              <p className="mt-2 text-xs text-slate-500">Campos de vínculo ausentes na resposta Softruck aparecem como “não retornado”, sem serem classificados como ausência de rastreador ou titular.</p>
             </>
           )}
         </section>
