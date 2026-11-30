@@ -61,6 +61,16 @@ function softruckId(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id, record.device_id);
 }
 
+function softruckRelatedId(record: SoftruckRecord, relation: string): string {
+  const direct = firstText(record[relation + "_id"], record[relation + "Id"]);
+  if (direct) return direct;
+  const relationships = asRecord(record.relationships);
+  const relationData = asRecord(asRecord(relationships[relation]).data);
+  return firstText(relationData.id, typeof asRecord(relationships[relation]).data === "string"
+    ? asRecord(relationships[relation]).data
+    : "");
+}
+
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
   const attributes = asRecord(record.attributes);
   return firstText(...fields.map((field) => record[field]), ...fields.map((field) => attributes[field]));
@@ -283,6 +293,55 @@ export function Associados() {
         fetchAll('devices'),
         fetchAll('users'),
       ]);
+
+      // The v2 API exposes vehicle-device and vehicle-user associations separately.
+      // Resolve those links by their IDs instead of guessing from the plate.
+      let nextVehicleIndex = 0;
+      const associationWorkers = Array.from(
+        { length: Math.min(6, results[0].length) },
+        async () => {
+          while (nextVehicleIndex < results[0].length) {
+            const currentIndex = nextVehicleIndex++;
+            const vehicle = results[0][currentIndex];
+            const vehicleId = softruckId(vehicle);
+            if (!/^[a-zA-Z0-9]{15}$/.test(vehicleId)) continue;
+
+            const [deviceResult, userResult] = await Promise.allSettled([
+              fetchAll('vehicle_devices', vehicleId),
+              fetchAll('vehicle_users', vehicleId),
+            ]);
+            const deviceAssociations = deviceResult.status === 'fulfilled' ? deviceResult.value : [];
+            const userAssociations = userResult.status === 'fulfilled' ? userResult.value : [];
+
+            const deviceIds = deviceAssociations
+              .map((association) => softruckRelatedId(association, 'device') ||
+                firstText(association.device_id, association.deviceId))
+              .filter(Boolean);
+            const userIds = userAssociations
+              .map((association) => softruckRelatedId(association, 'user') ||
+                firstText(association.user_id, association.userId))
+              .filter(Boolean);
+
+            const embeddedDevices = deviceAssociations.flatMap((association) =>
+              relationRows(association, ['device'])
+            ).filter((device) => softruckLabel(device, ['imei', 'serial', 'identifier', 'code', 'name']));
+            const embeddedUsers = userAssociations.flatMap((association) =>
+              relationRows(association, ['user'])
+            ).filter((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username']));
+
+            vehicle.__devices = [
+              ...embeddedDevices,
+              ...results[1].filter((device) => deviceIds.includes(softruckId(device))),
+            ];
+            vehicle.__users = [
+              ...embeddedUsers,
+              ...results[2].filter((user) => userIds.includes(softruckId(user))),
+            ];
+          }
+        }
+      );
+      await Promise.all(associationWorkers);
+
       setSoftruckVehicles(results[0]);
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
@@ -564,8 +623,8 @@ export function Associados() {
                       .map((vehicle, index) => {
                         const plate = softruckPlate(vehicle);
                         const vehicleId = softruckId(vehicle);
-                        const embeddedDevices = relationRows(vehicle, ['devices', 'device']);
-                        const embeddedUsers = relationRows(vehicle, ['users', 'user', 'owners']);
+                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
+                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
                         const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
                         const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
                         const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
@@ -579,9 +638,19 @@ export function Associados() {
                         return (
                           <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
                             <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
-                            <td className="px-3 py-3">{softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']) || 'Não informado'}</td>
-                            <td className="px-3 py-3 font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</td>
-                            <td className="px-3 py-3">{holder || 'Titular não retornado pela API'}</td>
+                            <td className="px-3 py-3">
+                              <div className="font-medium">{[softruckLabel(vehicle, ['brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
+                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
+                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'registration_number']) || '—'}</div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
+                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div>{holder || 'Titular não retornado pela API'}</div>
+                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
+                            </td>
                             <td className="px-3 py-3">{atlasMatch ? <Badge color="green">Encontrado na página Atlas atual</Badge> : <Badge color="slate">Não localizado nesta página Atlas</Badge>}</td>
                           </tr>
                         );
