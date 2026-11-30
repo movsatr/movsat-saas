@@ -256,7 +256,7 @@ export function Associados() {
       const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
       const fetchResource = async (resource: string, page: number) => {
-        const query = new URLSearchParams({ resource, page: String(page), limit: '100' });
+        const query = new URLSearchParams({ resource, page: String(page), limit: '10' });
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
           signal: AbortSignal.timeout(45000),
@@ -278,6 +278,8 @@ export function Associados() {
           const responseData = await fetchResource(resource, page);
           const pageRows = rowsFrom(responseData);
           collected.push(...pageRows);
+          // Teste inicial limitado: somente a primeira página (10 registros por recurso).
+          break;
           const meta = asRecord(responseData);
           const totalPages = Number(meta.total_pages ?? meta.last_page ?? meta.pages ?? 0);
           if (pageRows.length === 0 || (totalPages > 0 && page >= totalPages) || (totalPages <= 0 && pageRows.length < 100)) break;
@@ -294,7 +296,7 @@ export function Associados() {
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
       setSoftruckLoaded(true);
-      toast.success('Softruck consultada: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários.');
+      toast.success('Amostra Softruck consultada: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários (primeira página, até 10 por recurso).');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
