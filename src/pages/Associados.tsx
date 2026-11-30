@@ -273,18 +273,9 @@ export function Associados() {
       };
 
       const fetchAll = async (resource: string) => {
-        const collected: SoftruckRecord[] = [];
-        for (let page = 1; page <= 500; page += 1) {
-          const responseData = await fetchResource(resource, page);
-          const pageRows = rowsFrom(responseData);
-          collected.push(...pageRows);
-          // Teste inicial limitado: somente a primeira página (10 registros por recurso).
-          break;
-          const meta = asRecord(responseData);
-          const totalPages = Number(meta.total_pages ?? meta.last_page ?? meta.pages ?? 0);
-          if (pageRows.length === 0 || (totalPages > 0 && page >= totalPages) || (totalPages <= 0 && pageRows.length < 100)) break;
-        }
-        return collected;
+        // Teste inicial limitado à primeira página, com até 10 registros por recurso.
+        const responseData = await fetchResource(resource, 1);
+        return rowsFrom(responseData);
       };
 
       const results = await Promise.all([
