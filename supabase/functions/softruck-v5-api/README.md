@@ -1,30 +1,23 @@
-# Softruck API v2 (somente leitura)
+# Integração Softruck API v2 (somente leitura)
 
-A Edge Function `softruck-v5-api` atua como proxy autenticado para consultas GET à API oficial da Softruck.
+A Edge Function `softruck-v5-api` usa a autenticação oficial da API v2:
 
-## Recursos liberados
+1. `POST /v2/auth/login` com o cabeçalho `public-key` e as credenciais no corpo JSON.
+2. Usa o `token` retornado como `Authorization: Bearer ...` nas consultas.
+3. Consulta veículos, dispositivos, usuários e associações de veículos com dispositivos/usuários.
 
-- `resource=vehicles`: frota, placas e atributos dos veículos (inclui relações de dispositivos e usuários quando retornadas pela API).
-- `resource=devices`: dispositivos/rastreadores e identificadores retornados pela API.
-- `resource=users`: usuários/titulares retornados pela API.
-- `resource=vehicle_devices&id=<vehicle_id>`: dispositivos vinculados a um veículo.
-- `resource=vehicle_users&id=<vehicle_id>`: usuários vinculados a um veículo.
-- `resource=tracking`: dados de monitoramento disponibilizados pela API.
-- `resource=trajectories&from=YYYY-MM-DD&to=YYYY-MM-DD`: trajetórias, com intervalo máximo de 32 dias.
+## Secrets do Supabase
 
-Todas as rotas são chamadas com GET. Nenhuma operação de criação, edição, associação, comando ou exclusão é exposta por este proxy.
+- `SOFTRUCK_API_USERNAME`
+- `SOFTRUCK_PASSWORD`
+- `SOFTRUCK_API_PUBLIC_KEY` (ou `SOFTRUCK_API_TOKEN` como compatibilidade para a public-key)
+- `SOFTRUCK_API_BASE_URL` (opcional; padrão `https://api.softruck.com/v2`)
 
-## Secret necessário
+As credenciais ficam somente no Supabase. Não colocar tokens ou senhas em variáveis `VITE_*`, no GitHub ou nos logs.
 
-Cadastre `SOFTRUCK_API_TOKEN` nos secrets das Edge Functions do projeto Supabase. O código mantém compatibilidade com o nome antigo `SOFTRUCK_V5_API_TOKEN`. Gere o token na plataforma Softruck em **Empresas → empresa da Mov Sat → API → criar token**. Configure opcionalmente `SOFTRUCK_API_BASE_URL`; a documentação fornecida da API v2 confirma `https://api.softruck.com/v2` como Base URL. Se não for configurada, o proxy usa essa URL. A API v2 também documenta o header `public-key`; se a conta exigir esse header, configure `SOFTRUCK_API_PUBLIC_KEY` no Supabase. Não coloque o token ou a chave no frontend, no GitHub ou nesta documentação. Não coloque o token no frontend, no GitHub ou nesta documentação.
+## Segurança e escopo
 
-## Chamada
-
-`GET /functions/v1/softruck-v5-api?resource=vehicles&page=1&limit=100`
-
-Enviar o access token da sessão Supabase no header `Authorization: Bearer <supabase_access_token>`.
-
-- Requer sessão Supabase válida e perfil `administrador` ou `diretoria`.
-- A consulta é somente leitura e mantém o token Softruck no servidor.
-- A API v2 usa os parâmetros de consulta documentados (`attributes`, `includes`, `filters`, `limit`, `page` etc.). A base da API é configurável por `SOFTRUCK_API_BASE_URL`, com fallback para a URL de produção documentada.
-- O formato exato dos campos retornados depende dos dados disponíveis na conta Softruck; a tela deve tratar campos ausentes como não informados, nunca como vínculo inexistente.
+- Consultas GET somente leitura.
+- Exige sessão Supabase válida e perfil `administrador` ou `diretoria`.
+- Não cria, edita ou exclui cadastros locais e não envia comandos à Softruck.
+- Os vínculos de dispositivos e usuários são obtidos pelas rotas oficiais de associação por veículo.
