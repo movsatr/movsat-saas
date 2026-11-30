@@ -398,18 +398,10 @@ export function Associados() {
           {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando amostra de até 10 registros e salvando no MovSat…</p>}
           {softruckLoaded && (
             <>
-              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="mb-4 grid grid-cols-1 gap-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
                   <p className="text-xs text-slate-500">Veículos na Softruck</p>
                   <p className="mt-1 text-xl font-semibold">{(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Dispositivos/rastreadores</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckDevices.length.toLocaleString('pt-BR')}</p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Usuários/titulares</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckUsers.length.toLocaleString('pt-BR')}</p>
                 </div>
               </div>
               <div className="mb-3 max-w-sm">
@@ -441,8 +433,8 @@ export function Associados() {
                         const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
                         const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
                         const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
-                        const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
-                        const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
+                        const linkedDevice = embeddedDevices[0];
+                        const linkedUser = embeddedUsers[0];
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
                         const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
                         const enterprise = softruckLabel(vehicle, ['enterprise_name', 'enterprise', 'company_name', 'company']);
