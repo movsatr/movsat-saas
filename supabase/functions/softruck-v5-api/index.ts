@@ -156,6 +156,17 @@ Deno.serve(async (req: Request) => {
     query.set("page", String(page));
     query.set("limit", String(limit));
 
+    if (resource === "vehicles") {
+      // Mesmos campos e relacionamentos usados pela tela oficial da Softruck V5.
+      query.set("count", "true");
+      query.set("attributes", "*");
+      query.set("includes[last_gps]", "*");
+      query.set("includes[enterprise]", "name,cnpj");
+      query.set("includes[devices]", "name,imei,code");
+      query.set("includes[tags]", "*");
+      query.set("sort[plate]", "1");
+    }
+
     if (resource === "tracking") {
       const deviceId = incoming.searchParams.get("device_id") ?? "";
       if (!/^[a-zA-Z0-9]{15}$/.test(deviceId)) {
