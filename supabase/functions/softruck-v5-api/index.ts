@@ -116,14 +116,7 @@ Deno.serve(async (req: Request) => {
     query.set("page", String(page - 1));
     query.set("limit", String(limit));
 
-    if (resource === "vehicles") {
-      // Baseline request: the v2 endpoint expects attributes/includes as arrays/objects.
-      // Omit both until the plain list request is confirmed; wildcard query params cause HTTP 400.
-    } else if (resource === "devices") {
-    } else if (resource === "users") {
-    } else if (resource === "vehicle_devices") {
-    } else if (resource === "vehicle_users") {
-    } else if (resource === "tracking") {
+    if (resource === "tracking") {
       const deviceId = incoming.searchParams.get("device_id") ?? "";
       if (!/^[a-zA-Z0-9]{15}$/.test(deviceId)) {
         return jsonResponse(req, 400, { error: "valid_device_id_required" });
