@@ -1,21 +1,23 @@
-# Softruck API v5 (somente leitura)
+# Integração Softruck API v2 (somente leitura)
 
-A Edge Function `softruck-v5-api` consulta a rota de trajetórias observada no histórico da plataforma:
+A Edge Function `softruck-v5-api` usa a autenticação oficial da API v2:
 
-`GET https://api.app.softruck.com/api/v5/trajectories?q=...`
+1. `POST /v2/auth/login` com o cabeçalho `public-key` e as credenciais no corpo JSON.
+2. Usa o `token` retornado como `Authorization: Bearer ...` nas consultas.
+3. Consulta veículos, dispositivos, usuários e associações de veículos com dispositivos/usuários.
 
-## Secret necessário
+## Secrets do Supabase
 
-Cadastre `SOFTRUCK_V5_API_TOKEN` nos secrets das Edge Functions do projeto Supabase. Gere o token na plataforma Softruck em **Empresas → empresa da Mov Sat → API → criar token**. Não coloque o token no frontend, no GitHub ou nesta documentação.
+- `SOFTRUCK_API_USERNAME`
+- `SOFTRUCK_PASSWORD`
+- `SOFTRUCK_API_PUBLIC_KEY` (ou `SOFTRUCK_API_TOKEN` como compatibilidade para a public-key)
+- `SOFTRUCK_API_BASE_URL` (opcional; padrão `https://api.softruck.com/v2`)
 
-## Chamada
+As credenciais ficam somente no Supabase. Não colocar tokens ou senhas em variáveis `VITE_*`, no GitHub ou nos logs.
 
-`GET /functions/v1/softruck-v5-api?from=2026-10-01&to=2026-10-31&page=1&limit=20`
+## Segurança e escopo
 
-Enviar o access token da sessão Supabase no header `Authorization: Bearer <supabase_access_token>`.
-
-- Somente GET; não envia comandos nem altera dados na Softruck.
-- Requer sessão Supabase válida e perfil `administrador` ou `diretoria`.
-- O filtro de período reproduz o formato capturado no DevTools: `filters[acc][btw]`.
-- Retorna o JSON original da API para validar os campos de distância antes de automatizar a quilometragem.
-- A rota ainda precisa ser testada no ambiente Supabase com um token de API válido; o código no GitHub não configura secrets nem faz deploy por si só.
+- Consultas GET somente leitura.
+- Exige sessão Supabase válida e perfil `administrador` ou `diretoria`.
+- Não cria, edita ou exclui cadastros locais e não envia comandos à Softruck.
+- Os vínculos de dispositivos e usuários são obtidos pelas rotas oficiais de associação por veículo.
