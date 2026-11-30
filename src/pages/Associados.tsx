@@ -453,14 +453,14 @@ export function Associados() {
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Softruck</h2>
                 <Badge color="blue">somente leitura</Badge>
               </div>
-              <p className="mt-1 text-sm text-slate-500">Frota, placas, dispositivos/rastreadores e titulares consultados diretamente na Softruck. Nenhum cadastro local é criado ou alterado.</p>
+              <p className="mt-1 text-sm text-slate-500">Amostra inicial de até 10 veículos, dispositivos e usuários da Softruck. Os resultados ficam salvos no MovSat para continuar o trabalho depois.</p>
             </div>
             <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
               {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
             </Button>
           </div>
           {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
-          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Buscando todas as páginas de veículos, dispositivos e usuários…</p>}
+          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando amostra de até 10 registros e salvando no MovSat…</p>}
           {softruckLoaded && (
             <>
               <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
