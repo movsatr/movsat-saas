@@ -7,7 +7,7 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 const RESOURCE_PATHS: Record<string, (id: string) => string> = {
-  vehicles: () => "/vehicles/",
+  vehicles: () => "/vehicles",
   devices: () => "/devices/",
   users: () => "/users/",
   tracking: (id) => "/vehicles/" + encodeURIComponent(id) + "/tracking/",
@@ -157,14 +157,21 @@ Deno.serve(async (req: Request) => {
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
-      // Mesmos campos e relacionamentos usados pela tela oficial da Softruck V5.
-      query.set("count", "true");
-      query.set("attributes", "*");
-      query.set("includes[last_gps]", "*");
-      query.set("includes[enterprise]", "name,cnpj");
-      query.set("includes[devices]", "name,imei,code");
-      query.set("includes[tags]", "*");
-      query.set("sort[plate]", "1");
+      // A tela oficial da Softruck envia os filtros dentro de "q" em Base64.
+      // Manter a rota sem barra final: /api/v5/vehicles.
+      const vehicleQuery = new URLSearchParams();
+      vehicleQuery.set("count", "true");
+      vehicleQuery.set("page", String(page));
+      vehicleQuery.set("limit", String(limit));
+      vehicleQuery.set("attributes", "*");
+      vehicleQuery.set("includes[last_gps]", "*");
+      vehicleQuery.set("includes[enterprise]", "name,cnpj");
+      vehicleQuery.set("includes[devices]", "name,imei,code");
+      vehicleQuery.set("includes[tags]", "*");
+      vehicleQuery.set("sort[plate]", "1");
+      query.delete("page");
+      query.delete("limit");
+      query.set("q", btoa(vehicleQuery.toString()));
     }
 
     if (resource === "tracking") {
