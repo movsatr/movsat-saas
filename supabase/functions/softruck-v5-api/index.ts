@@ -43,6 +43,48 @@ function validDate(value: string | null): value is string {
     new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
 }
 
+let cachedSoftruckToken: string | null = null;
+let cachedSoftruckTokenUntil = 0;
+let softruckLoginInFlight: Promise<{ token?: string; status?: number; retryAfter?: string }> | null = null;
+
+async function getSoftruckToken(baseUrl: string, username: string, password: string, publicKey: string) {
+  if (cachedSoftruckToken && Date.now() < cachedSoftruckTokenUntil) {
+    return { token: cachedSoftruckToken };
+  }
+  if (softruckLoginInFlight) return await softruckLoginInFlight;
+
+  softruckLoginInFlight = (async () => {
+    const response = await fetch(baseUrl + "/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "public-key": publicKey,
+      },
+      body: JSON.stringify({ username, password }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+      return {
+        status: response.status,
+        retryAfter: response.headers.get("retry-after") ?? undefined,
+      };
+    }
+    const loginData = await response.json();
+    const token = loginData?.token ?? loginData?.data?.token;
+    if (typeof token !== "string" || !token) return {};
+    const expiresIn = Number(loginData?.expires_in ?? loginData?.data?.expires_in ?? 300);
+    const safeTtlMs = Math.max(30_000, Math.min(Number.isFinite(expiresIn) ? expiresIn * 1000 - 30_000 : 270_000, 270_000));
+    cachedSoftruckToken = token;
+    cachedSoftruckTokenUntil = Date.now() + safeTtlMs;
+    return { token };
+  })().finally(() => {
+    softruckLoginInFlight = null;
+  });
+
+  return await softruckLoginInFlight;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "GET") return jsonResponse(req, 405, { error: "method_not_allowed" });
@@ -144,27 +186,20 @@ Deno.serve(async (req: Request) => {
 
     let upstream: Response;
     try {
-      const loginResponse = await fetch(softruckBaseUrl + "/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "public-key": softruckPublicKey,
-        },
-        body: JSON.stringify({ username: softruckUsername, password: softruckPassword }),
-        signal: AbortSignal.timeout(30000),
-      });
-      if (!loginResponse.ok) {
-        console.error("Softruck login failed", JSON.stringify({ status: loginResponse.status }));
+      const login = await getSoftruckToken(softruckBaseUrl, softruckUsername, softruckPassword, softruckPublicKey);
+      if (login.status) {
+        console.error("Softruck login failed", JSON.stringify({ status: login.status }));
         return jsonResponse(req, 502, {
-          error: "softruck_login_failed",
-          upstream_status: loginResponse.status,
-          hint: "A Softruck recusou o login. Confira public-key, username e password nos Secrets.",
+          error: login.status === 429 ? "softruck_login_rate_limited" : "softruck_login_failed",
+          upstream_status: login.status,
+          retry_after: login.retryAfter,
+          hint: login.status === 429
+            ? "A Softruck limitou temporariamente novas autenticações. Aguarde o intervalo indicado e tente novamente."
+            : "A Softruck recusou o login. Confira os Secrets configurados.",
         });
       }
-      const loginData = await loginResponse.json();
-      const accessToken = loginData?.token ?? loginData?.data?.token;
-      if (typeof accessToken !== "string" || !accessToken) {
+      const accessToken = login.token;
+      if (!accessToken) {
         console.error("Softruck login response missing access token");
         return jsonResponse(req, 502, { error: "softruck_login_token_missing" });
       }
