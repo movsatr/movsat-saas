@@ -41,13 +41,19 @@ function relationRows(record: SoftruckRecord, keys: string[]): SoftruckRecord[] 
     if (Array.isArray(value)) return value.map(asRecord);
     const nested = asRecord(value);
     if (Array.isArray(nested.data)) return (nested.data as unknown[]).map(asRecord);
+    if (nested.data && typeof nested.data === 'object') return [asRecord(nested.data)];
     if (Object.keys(nested).length) return [nested];
   }
+
+  // Softruck V5 embeds relations directly, e.g. relationships.devices: [{ id, attributes }].
   const relationships = asRecord(record.relationships);
   for (const key of keys) {
-    const nested = asRecord(relationships[key]);
+    const value = relationships[key];
+    if (Array.isArray(value)) return value.map(asRecord);
+    const nested = asRecord(value);
     if (Array.isArray(nested.data)) return (nested.data as unknown[]).map(asRecord);
     if (nested.data && typeof nested.data === 'object') return [asRecord(nested.data)];
+    if (Object.keys(nested).length) return [nested];
   }
   return [];
 }
@@ -178,6 +184,16 @@ export function Associados() {
       const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
         const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
         if (id) query.set('id', id);
+        if (resource === 'vehicles') {
+          // Reproduz os includes usados pelo próprio painel web da Softruck V5.
+          query.set('count', 'true');
+          query.set('attributes', '*');
+          query.set('includes[last_gps]', '*');
+          query.set('includes[enterprise]', 'name,cnpj');
+          query.set('includes[devices]', 'name,imei,code');
+          query.set('includes[tags]', '*');
+          query.set('sort[plate]', '1');
+        }
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
           signal: AbortSignal.timeout(45000),
@@ -211,63 +227,26 @@ export function Associados() {
         return collected;
       };
 
-      // Amostra controlada: somente 10 registros por recurso nesta etapa.
-      const sampleResults = await Promise.all([
-        fetchResource('vehicles', 1, undefined, 10),
-        fetchResource('devices', 1, undefined, 10),
-        fetchResource('users', 1, undefined, 10),
-      ]);
-      const results = sampleResults.map(rowsFrom) as [SoftruckRecord[], SoftruckRecord[], SoftruckRecord[]];
+      // Amostra controlada de 10 veículos. A V5 já devolve os vínculos
+      // devices, enterprise e last_gps dentro de cada veículo.
+      const vehicleResponse = await fetchResource('vehicles', 1, undefined, 10);
+      const vehicleEnvelope = asRecord(vehicleResponse);
+      const vehicles = rowsFrom(vehicleResponse);
+      const devices = vehicles.flatMap((vehicle) => relationRows(vehicle, ['devices']));
+      const users = vehicles
+        .map((vehicle) => firstText(asRecord(vehicle.attributes).user_names))
+        .filter(Boolean)
+        .flatMap((names) => names.split(';').map((name) => name.trim()).filter(Boolean))
+        .filter((name, index, all) => all.indexOf(name) === index)
+        .map((name) => ({ name }));
+      const results: [SoftruckRecord[], SoftruckRecord[], SoftruckRecord[]] = [vehicles, devices, users];
 
-      // The v2 API exposes vehicle-device and vehicle-user associations separately.
-      // Resolve those links by their IDs instead of guessing from the plate.
-      let nextVehicleIndex = 0;
-      const associationWorkers = Array.from(
-        { length: Math.min(2, results[0].length) },
-        async () => {
-          while (nextVehicleIndex < results[0].length) {
-            const currentIndex = nextVehicleIndex++;
-            const vehicle = results[0][currentIndex];
-            const vehicleId = softruckId(vehicle);
-            if (!vehicleId) continue;
-
-            const [deviceResult, userResult] = await Promise.allSettled([
-              fetchAll('vehicle_devices', vehicleId),
-              fetchAll('vehicle_users', vehicleId),
-            ]);
-            const deviceAssociations = deviceResult.status === 'fulfilled' ? deviceResult.value : [];
-            const userAssociations = userResult.status === 'fulfilled' ? userResult.value : [];
-
-            const deviceIds = deviceAssociations
-              .map((association) => softruckRelatedId(association, 'device') ||
-                firstText(association.device_id, association.deviceId))
-              .filter(Boolean);
-            const userIds = userAssociations
-              .map((association) => softruckRelatedId(association, 'user') ||
-                firstText(association.user_id, association.userId))
-              .filter(Boolean);
-
-            const embeddedDevices = deviceAssociations.flatMap((association) =>
-              relationRows(association, ['device'])
-            ).filter((device) => softruckLabel(device, ['imei', 'serial', 'identifier', 'code', 'name']));
-            const embeddedUsers = userAssociations.flatMap((association) =>
-              relationRows(association, ['user'])
-            ).filter((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username']));
-
-            vehicle.__devices = [
-              ...embeddedDevices,
-              ...results[1].filter((device) => deviceIds.includes(softruckId(device))),
-            ];
-            vehicle.__users = [
-              ...embeddedUsers,
-              ...results[2].filter((user) => userIds.includes(softruckId(user))),
-            ];
-          }
-        }
-      );
-      await Promise.all(associationWorkers);
-
-      const snapshot = { vehicles: results[0], devices: results[1], users: results[2] };
+      const snapshot = {
+        vehicles: results[0],
+        devices: results[1],
+        users: results[2],
+        count: Number(vehicleEnvelope.count ?? vehicles.length),
+      };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'sample_10', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
@@ -276,7 +255,7 @@ export function Associados() {
       setSoftruckDevices(results[1]);
       setSoftruckUsers(results[2]);
       setSoftruckLoaded(true);
-      toast.success('Amostra Softruck salva: ' + results[0].length + ' veículos, ' + results[1].length + ' dispositivos e ' + results[2].length + ' usuários.');
+      toast.success('Amostra Softruck salva: ' + results[0].length + ' veículos, com vínculos e dados de GPS. Total informado pela API: ' + snapshot.count + '.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
