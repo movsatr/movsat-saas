@@ -98,6 +98,7 @@ export function Associados() {
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
   const [softruckError, setSoftruckError] = useState<string | null>(null);
   const [softruckSearch, setSoftruckSearch] = useState('');
+  const [softruckResponsibleNames, setSoftruckResponsibleNames] = useState<Record<string, string>>({});
 
   const canChangeForm = creating ? canCreate : canEdit;
   const mountedRef = useRef(true);
@@ -201,15 +202,21 @@ export function Associados() {
       // Na Softruck, o veículo é a entidade central. Dispositivo, titular e empresa
       // são vínculos/dados relacionados ao próprio veículo e não cadastros independentes
       // que o MovSat deva interpretar ou classificar nesta etapa.
+      const { data: previousCache } = await supabase.from('softruck_fleet_cache')
+        .select('payload').eq('cache_key', 'sample_10').maybeSingle();
+      const previousSnapshot = asRecord(previousCache?.payload);
+      const responsibleNames = asRecord(previousSnapshot.responsibleNames) as Record<string, string>;
       const snapshot = {
         vehicles,
         count: Number(vehicleEnvelope.count ?? vehicles.length),
+        responsibleNames,
       };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'sample_10', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a amostra: ' + cacheError.message);
       setSoftruckVehicles(vehicles);
+      setSoftruckResponsibleNames(responsibleNames);
       setSoftruckTotalCount(Number(snapshot.count ?? vehicles.length));
       setSoftruckLoaded(true);
       toast.success('Amostra Softruck salva: ' + vehicles.length + ' veículos com seus vínculos. Total informado pela API: ' + snapshot.count + '.');
@@ -223,6 +230,28 @@ export function Associados() {
   };
 
 
+  const persistSoftruckResponsibleName = async (vehicleId: string, value: string) => {
+    const { data: cached, error: readError } = await supabase.from('softruck_fleet_cache')
+      .select('payload').eq('cache_key', 'sample_10').maybeSingle();
+    if (readError) {
+      toast.error('Não foi possível carregar os dados salvos da integração: ' + readError.message);
+      return;
+    }
+    const snapshot = asRecord(cached?.payload);
+    const responsibleNames = { ...asRecord(snapshot.responsibleNames), [vehicleId]: value.trim() } as Record<string, string>;
+    const { error } = await supabase.from('softruck_fleet_cache').upsert({
+      cache_key: 'sample_10',
+      payload: { ...snapshot, vehicles: softruckVehicles, count: softruckTotalCount, responsibleNames },
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'cache_key' });
+    if (error) {
+      toast.error('Não foi possível salvar o responsável no MovSat: ' + error.message);
+      return;
+    }
+    setSoftruckResponsibleNames(responsibleNames);
+    toast.success('Responsável pelo pagamento atualizado no MovSat.');
+  };
+
   useEffect(() => { void loadData(); }, [loadData]);
 
   useEffect(() => {
@@ -234,6 +263,7 @@ export function Associados() {
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
       setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
+      setSoftruckResponsibleNames(asRecord(snapshot.responsibleNames) as Record<string, string>);
       setSoftruckTotalCount(Number(snapshot.count ?? (Array.isArray(snapshot.vehicles) ? snapshot.vehicles.length : 0)));
       setSoftruckLoaded(true);
     })();
@@ -451,7 +481,22 @@ export function Associados() {
                               {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
                             </td>
                             <td className="px-3 py-3">
+                              <div className="text-xs text-slate-500">Usuário de acesso na Softruck</div>
                               <div>{holder || 'Titular não retornado pela API'}</div>
+                              <div className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">Responsável pelo pagamento no MovSat</div>
+                              <input
+                                className="input mt-1 min-w-[190px]"
+                                defaultValue={softruckResponsibleNames[vehicleId] ?? ''}
+                                key={vehicleId + ':' + (softruckResponsibleNames[vehicleId] ?? '')}
+                                placeholder="Nome do responsável"
+                                aria-label={'Responsável pelo pagamento do veículo ' + (plate || vehicleId)}
+                                onBlur={(event) => {
+                                  const value = event.currentTarget.value;
+                                  if (value !== (softruckResponsibleNames[vehicleId] ?? '')) {
+                                    void persistSoftruckResponsibleName(vehicleId, value);
+                                  }
+                                }}
+                              />
                               {enterprise && <div className="mt-1 text-xs text-slate-500">Empresa/frota: {enterprise}</div>}
                               {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
                             </td>
