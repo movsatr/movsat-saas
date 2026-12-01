@@ -24,6 +24,24 @@ function firstText(...values: unknown[]): string {
   return '';
 }
 
+function normalizeDocument(value: unknown): string {
+  return String(value ?? '').replace(/\D/g, '');
+}
+
+function normalizeEmail(value: unknown): string {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+function usableEmail(value: unknown): string {
+  const email = normalizeEmail(value);
+  if (!email || ['naotem@gmail.com', 'nao informado', 'não informado', 'sem email', 'sem e-mail'].includes(email)) return '';
+  return email;
+}
+
+function normalizeIdentity(value: unknown): string {
+  return String(value ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 function rowsFrom(value: unknown): SoftruckRecord[] {
   if (Array.isArray(value)) return value.map(asRecord);
   const record = asRecord(value);
@@ -275,14 +293,36 @@ export function Associados() {
     if (!softruckVehicles.length) return;
     setSoftruckLoading(true);
     let associatesCreated = 0;
+    let associatesSkippedAmbiguous = 0;
     let trackersCreated = 0;
     let vehiclesCreated = 0;
     let linksUpdated = 0;
     let skipped = 0;
     try {
+      // Carrega os cadastros existentes uma única vez. As comparações normalizadas
+      // evitam duplicidade por máscara de CPF, caixa do e-mail ou formatação da placa/IMEI.
+      const [
+        { data: existingAssociates, error: associatesError },
+        { data: existingTrackers, error: trackersError },
+        { data: existingVehicles, error: vehiclesError },
+      ] = await Promise.all([
+        supabase.from('associados').select('id, nome, cpf_cnpj, email'),
+        supabase.from('rastreadores').select('id, imei'),
+        supabase.from('veiculos').select('id, placa, id_externo'),
+      ]);
+      if (associatesError) throw associatesError;
+      if (trackersError) throw trackersError;
+      if (vehiclesError) throw vehiclesError;
+
+      const associateCache = existingAssociates ?? [];
+      const trackerCache = existingTrackers ?? [];
+      const vehicleCache = existingVehicles ?? [];
+
       for (const sourceVehicle of softruckVehicles) {
         const attrs = asRecord(sourceVehicle.attributes);
         const plate = softruckPlate(sourceVehicle);
+        const plateKey = normalizeIdentity(plate);
+        const externalVehicleId = softruckId(sourceVehicle);
         const model = firstText(attrs.model_name, attrs.model, attrs.vehicle_model, sourceVehicle.model_name, sourceVehicle.model, sourceVehicle.vehicle_model, attrs.name);
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
@@ -295,28 +335,37 @@ export function Associados() {
           ? firstText(userAttrs.name, userAttrs.full_name, userAttrs.display_name, userAttrs.username, selectedUser.name, selectedUser.full_name, selectedUser.display_name, selectedUser.username)
           : firstText(attrs.user_names, sourceVehicle.user_names, sourceVehicle.user_name, sourceVehicle.owner_name);
         const userCpf = selectedUser ? firstText(userAttrs.cpf, userAttrs.cnpj, userAttrs.document_number, selectedUser.cpf, selectedUser.cnpj, selectedUser.document_number) : '';
-        const userEmail = selectedUser ? firstText(userAttrs.email, selectedUser.email) : '';
+        const userEmail = selectedUser ? usableEmail(firstText(userAttrs.email, selectedUser.email)) : '';
         const userPhone = selectedUser ? firstText(userAttrs.phone1, userAttrs.phone, userAttrs.mobile, selectedUser.phone1, selectedUser.phone, selectedUser.mobile) : '';
 
         let associadoId: string | null = null;
         if (userName) {
-          let assocQuery = supabase.from('associados').select('id').limit(1);
-          if (userCpf) assocQuery = assocQuery.eq('cpf_cnpj', userCpf);
-          else if (userEmail) assocQuery = assocQuery.eq('email', userEmail);
-          else assocQuery = assocQuery.ilike('nome', userName);
-          const { data: existingAssoc, error: assocReadError } = await assocQuery.maybeSingle();
-          if (assocReadError) throw assocReadError;
-          if (existingAssoc?.id) {
+          const cpfKey = normalizeDocument(userCpf);
+          const emailKey = usableEmail(userEmail);
+          const nameKey = normalizeIdentity(userName);
+          const matches = cpfKey
+            ? associateCache.filter((item) => normalizeDocument(item.cpf_cnpj) === cpfKey)
+            : emailKey
+              ? associateCache.filter((item) => usableEmail(item.email) === emailKey)
+              : associateCache.filter((item) => normalizeIdentity(item.nome) === nameKey);
+
+          // E-mail genérico ("naotem@gmail.com") nunca é chave de identidade.
+          // Se o nome não for único, não vincula nem cria outro cadastro às cegas.
+          if (matches.length > 1) {
+            associatesSkippedAmbiguous += 1;
+          } else if (matches.length === 1) {
+            const existingAssoc = matches[0];
             associadoId = existingAssoc.id;
             const updates: Record<string, unknown> = {};
-            if (userCpf) updates.cpf_cnpj = userCpf;
-            if (userEmail) updates.email = userEmail;
+            if (userCpf && !normalizeDocument(existingAssoc.cpf_cnpj)) updates.cpf_cnpj = userCpf;
+            if (userEmail && !usableEmail(existingAssoc.email)) updates.email = userEmail;
             if (userPhone) updates.telefone = userPhone;
             if (Object.keys(updates).length) {
               const { error } = await supabase.from('associados').update(updates).eq('id', associadoId);
               if (error) throw error;
+              Object.assign(existingAssoc, updates);
             }
-          } else {
+          } else if (cpfKey || emailKey || nameKey) {
             const { data: insertedAssoc, error } = await supabase.from('associados').insert({
               nome: userName,
               cpf_cnpj: userCpf || null,
@@ -325,6 +374,12 @@ export function Associados() {
             }).select('id').single();
             if (error) throw error;
             associadoId = insertedAssoc.id;
+            associateCache.push({
+              id: associadoId,
+              nome: userName,
+              cpf_cnpj: userCpf || null,
+              email: userEmail || null,
+            });
             associatesCreated += 1;
           }
         }
@@ -336,7 +391,8 @@ export function Associados() {
           ? firstText(deviceAttrs.imei, deviceAttrs.serial, device.imei, device.serial, device.identifier, attrs.imei, sourceVehicle.imei)
           : firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier);
         let rastreadorId: string | null = null;
-        if (imei) {
+        const imeiKey = normalizeIdentity(imei);
+        if (imeiKey) {
           const trackerModel = device ? firstText(deviceAttrs.name, deviceAttrs.model, device.name, device.model, device.code) : '';
           const trackerPayload: Record<string, unknown> = {
             imei,
@@ -346,44 +402,52 @@ export function Associados() {
             veiculo_cor: color || null,
             ...(associadoId ? { associado_id: associadoId } : {}),
           };
-          const { data: existingTracker, error: trackerReadError } = await supabase.from('rastreadores').select('id').eq('imei', imei).maybeSingle();
-          if (trackerReadError) throw trackerReadError;
-          if (existingTracker?.id) {
-            rastreadorId = existingTracker.id;
+          const trackerMatches = trackerCache.filter((item) => normalizeIdentity(item.imei) === imeiKey);
+          if (trackerMatches.length > 1) throw new Error('Mais de um rastreador possui o mesmo IMEI normalizado: ' + imei);
+          if (trackerMatches.length === 1) {
+            rastreadorId = trackerMatches[0].id;
             const { error } = await supabase.from('rastreadores').update(trackerPayload).eq('id', rastreadorId);
             if (error) throw error;
           } else {
             const { data: insertedTracker, error } = await supabase.from('rastreadores').insert(trackerPayload).select('id').single();
             if (error) throw error;
             rastreadorId = insertedTracker.id;
+            trackerCache.push({ id: rastreadorId, imei });
             trackersCreated += 1;
           }
         }
 
         if (plate && model && Number.isInteger(year) && year >= 1900 && year <= 2100) {
-          const { data: existingVehicle, error: vehicleReadError } = await supabase.from('veiculos').select('id').eq('placa', plate).limit(1).maybeSingle();
-          if (vehicleReadError) throw vehicleReadError;
+          const vehicleMatches = vehicleCache.filter((item) =>
+            (externalVehicleId && String(item.id_externo ?? '') === externalVehicleId) ||
+            normalizeIdentity(item.placa) === plateKey
+          );
+          if (vehicleMatches.length > 1) throw new Error('Mais de um veículo existente corresponde à placa/ID Softruck: ' + plate);
           const vehiclePayload: Record<string, unknown> = {
             placa: plate,
             modelo: [brand, model].filter(Boolean).join(' '),
             ano: year,
+            ...(externalVehicleId ? { id_externo: externalVehicleId } : {}),
             ...(associadoId ? { associado_id: associadoId } : {}),
             ...(rastreadorId ? { rastreador_id: rastreadorId } : {}),
           };
-          if (existingVehicle?.id) {
+          if (vehicleMatches.length === 1) {
+            const existingVehicle = vehicleMatches[0];
             const { error } = await supabase.from('veiculos').update(vehiclePayload).eq('id', existingVehicle.id);
             if (error) throw error;
+            Object.assign(existingVehicle, vehiclePayload);
             linksUpdated += 1;
           } else {
-            const { error } = await supabase.from('veiculos').insert(vehiclePayload);
+            const { data: insertedVehicle, error } = await supabase.from('veiculos').insert(vehiclePayload).select('id').single();
             if (error) throw error;
+            vehicleCache.push({ id: insertedVehicle.id, placa: plate, id_externo: externalVehicleId || null });
             vehiclesCreated += 1;
           }
         } else if (!plate || (!model || !Number.isInteger(year) || year < 1900 || year > 2100)) {
           skipped += 1;
         }
       }
-      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
+      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + associatesSkippedAmbiguous + ' associados sem identificação única não foram vinculados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao aproveitar os dados da Softruck.';
