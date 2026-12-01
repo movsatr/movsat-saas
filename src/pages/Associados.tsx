@@ -103,6 +103,25 @@ function softruckId(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id, record.device_id);
 }
 
+function isSoftruckActive(record: SoftruckRecord): boolean {
+  const attributes = asRecord(record.attributes);
+  return !firstText(attributes.deactivated_at, record.deactivated_at);
+}
+
+function uniqueSoftruckVehicles(records: SoftruckRecord[]): SoftruckRecord[] {
+  const seenIds = new Set<string>();
+  const unique: SoftruckRecord[] = [];
+  for (const vehicle of records) {
+    const externalId = softruckId(vehicle);
+    if (externalId) {
+      if (seenIds.has(externalId)) continue;
+      seenIds.add(externalId);
+    }
+    unique.push(vehicle);
+  }
+  return unique;
+}
+
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
   const attributes = asRecord(record.attributes);
   return firstText(...fields.map((field) => record[field]), ...fields.map((field) => attributes[field]));
@@ -130,6 +149,7 @@ export function Associados() {
   const [form, setForm] = useState<Partial<Associado>>({});
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckTotalCount, setSoftruckTotalCount] = useState(0);
+  const [softruckInactiveCount, setSoftruckInactiveCount] = useState(0);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
   const [softruckError, setSoftruckError] = useState<string | null>(null);
@@ -250,21 +270,30 @@ export function Associados() {
       const pageSize = 100;
       const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
       const reportedTotal = totalFrom(firstResponse);
-      const vehicles = [...rowsFrom(firstResponse)];
+      const rawVehicles = [...rowsFrom(firstResponse)];
+      const pageSignatures = new Set<string>();
+      const firstSignature = rawVehicles.map(softruckId).filter(Boolean).join('|');
+      if (firstSignature) pageSignatures.add(firstSignature);
       let page = 2;
-      let lastPageSize = vehicles.length;
-      // Continua até atingir o total informado pela API; sem total, segue enquanto houver página cheia.
-      while (
-        page <= 1000 &&
-        (reportedTotal !== null ? vehicles.length < reportedTotal : lastPageSize === pageSize)
-      ) {
+      let lastPageSize = rawVehicles.length;
+      // Continua até a última página efetivamente retornada. O count informado
+      // não encerra a busca, pois páginas sobrepostas podem inflar a contagem.
+      while (page <= 1000 && lastPageSize === pageSize) {
         const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
         const pageRows = rowsFrom(pageResponse);
         if (pageRows.length === 0) break;
-        vehicles.push(...pageRows);
+        const signature = pageRows.map(softruckId).filter(Boolean).join('|');
+        if (signature && pageSignatures.has(signature)) {
+          throw new Error('A Softruck repetiu uma página inteira de veículos. Consulta interrompida para evitar importar uma frota incompleta.');
+        }
+        if (signature) pageSignatures.add(signature);
+        rawVehicles.push(...pageRows);
         lastPageSize = pageRows.length;
         page += 1;
       }
+      const vehicles = uniqueSoftruckVehicles(rawVehicles);
+      const activeVehicles = vehicles.filter(isSoftruckActive);
+      const inactiveCount = vehicles.length - activeVehicles.length;
       // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
       // Limita a concorrência para não disparar centenas de requisições simultâneas.
       const associationBatchSize = 5;
@@ -282,17 +311,18 @@ export function Associados() {
         }));
       }
 
-      const totalCount = reportedTotal ?? vehicles.length;
-      // Cache guarda veículos junto dos dispositivos e usuários associados.
-      const snapshot = { vehicles, count: totalCount };
+      const totalCount = vehicles.length;
+      // Preserva desativados no cache, mas disponibiliza somente ativos para importação.
+      const snapshot = { vehicles, activeVehicles, count: totalCount, reportedTotal, activeCount: activeVehicles.length, inactiveCount, rawCount: rawVehicles.length };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'full_fleet', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a frota: ' + cacheError.message);
-      setSoftruckVehicles(vehicles);
-      setSoftruckTotalCount(totalCount);
+      setSoftruckVehicles(activeVehicles);
+      setSoftruckTotalCount(activeVehicles.length);
+      setSoftruckInactiveCount(inactiveCount);
       setSoftruckLoaded(true);
-      toast.success('Frota Softruck carregada: ' + vehicles.length + ' de ' + totalCount + ' veículos.');
+      toast.success('Softruck: ' + activeVehicles.length + ' veículos ativos e ' + inactiveCount + ' desativados preservados no histórico, após remover IDs repetidos.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -433,10 +463,12 @@ export function Associados() {
         }
 
         if (plate) {
-          const vehicleMatches = vehicleCache.filter((item) =>
-            (externalVehicleId && String(item.id_externo ?? '') === externalVehicleId) ||
-            normalizeIdentity(item.placa) === plateKey
-          );
+          const externalIdMatches = externalVehicleId
+            ? vehicleCache.filter((item) => String(item.id_externo ?? '') === externalVehicleId)
+            : [];
+          const vehicleMatches = externalIdMatches.length
+            ? externalIdMatches
+            : vehicleCache.filter((item) => normalizeIdentity(item.placa) === plateKey);
           if (vehicleMatches.length > 1) throw new Error('Mais de um veículo existente corresponde à placa/ID Softruck: ' + plate);
           const normalizedYear = Number(yearText);
           const validYear = Number.isInteger(normalizedYear) && normalizedYear >= 1900 && normalizedYear <= 2100;
@@ -485,8 +517,13 @@ export function Associados() {
         .select('payload').eq('cache_key', 'full_fleet').maybeSingle();
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
-      setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
-      setSoftruckTotalCount(Number(snapshot.count ?? (Array.isArray(snapshot.vehicles) ? snapshot.vehicles.length : 0)));
+      const cachedVehicles = uniqueSoftruckVehicles((Array.isArray(snapshot.vehicles) ? snapshot.vehicles : []).map(asRecord));
+      const activeVehicles = Array.isArray(snapshot.activeVehicles)
+        ? uniqueSoftruckVehicles(snapshot.activeVehicles.map(asRecord)).filter(isSoftruckActive)
+        : cachedVehicles.filter(isSoftruckActive);
+      setSoftruckVehicles(activeVehicles);
+      setSoftruckTotalCount(activeVehicles.length);
+      setSoftruckInactiveCount(cachedVehicles.length - activeVehicles.length);
       setSoftruckLoaded(true);
     })();
     return () => { active = false; };
@@ -652,8 +689,9 @@ export function Associados() {
             <>
               <div className="mb-4 grid grid-cols-1 gap-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos carregados da Softruck</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')} <span className="text-sm font-normal text-slate-500">de {(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</span></p>
+                  <p className="text-xs text-slate-500">Veículos ativos disponíveis para importação</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
+                  <p className="mt-1 text-xs text-slate-500">{softruckInactiveCount.toLocaleString('pt-BR')} desativados preservados apenas no histórico. IDs repetidos são contabilizados uma única vez.</p>
                 </div>
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -719,7 +757,7 @@ export function Associados() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o último da lista é usado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
+              <p className="mt-2 text-xs text-slate-500">A importação considera somente veículos ativos com placa. Veículos desativados permanecem no cache histórico e não são apagados do MovSat. O ID externo da Softruck é a chave principal para evitar duplicidade.</p>
             </>
           )}
         </section>
