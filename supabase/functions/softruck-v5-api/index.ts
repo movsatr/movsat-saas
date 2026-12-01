@@ -164,6 +164,7 @@ Deno.serve(async (req: Request) => {
       vehicleQuery.set("page", String(page));
       vehicleQuery.set("limit", String(limit));
       vehicleQuery.set("attributes", "*");
+      vehicleQuery.set("includes[last_gps]", "*");
       vehicleQuery.set("includes[enterprise]", "name,cnpj");
       vehicleQuery.set("includes[devices]", "name,imei,code");
       vehicleQuery.set("includes[tags]", "*");
