@@ -341,7 +341,6 @@ export function Associados() {
         const model = firstText(attrs.model_name, attrs.model, attrs.vehicle_model, sourceVehicle.model_name, sourceVehicle.model, sourceVehicle.vehicle_model, attrs.name);
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
-        const year = Number(yearText);
         const color = firstText(attrs.color, sourceVehicle.color);
         const userRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
         let associadoId: string | null = null;
