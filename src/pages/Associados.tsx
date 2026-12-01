@@ -35,6 +35,24 @@ function rowsFrom(value: unknown): SoftruckRecord[] {
   return [];
 }
 
+
+function totalFrom(value: unknown, depth = 0): number | null {
+  if (depth > 4) return null;
+  const record = asRecord(value);
+  for (const key of ['count', 'total', 'total_count', 'totalCount']) {
+    const candidate = Number(record[key]);
+    if (record[key] !== undefined && Number.isFinite(candidate) && candidate >= 0) return candidate;
+  }
+  for (const key of ['meta', 'pagination', 'data', 'results']) {
+    const nested = record[key];
+    if (nested && typeof nested === 'object') {
+      const found = totalFrom(nested, depth + 1);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
 function relationRows(record: SoftruckRecord, keys: string[]): SoftruckRecord[] {
   for (const key of keys) {
     const value = record[key];
@@ -196,14 +214,23 @@ export function Associados() {
       // Busca paginada de toda a frota retornada pela API Softruck V5.
       const pageSize = 100;
       const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
-      const firstEnvelope = asRecord(firstResponse);
-      const totalCount = Number(firstEnvelope.count ?? rowsFrom(firstResponse).length);
+      const reportedTotal = totalFrom(firstResponse);
       const vehicles = [...rowsFrom(firstResponse)];
-      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-      for (let page = 2; page <= totalPages; page += 1) {
+      let page = 2;
+      let lastPageSize = vehicles.length;
+      // Continua até atingir o total informado pela API; sem total, segue enquanto houver página cheia.
+      while (
+        page <= 1000 &&
+        (reportedTotal !== null ? vehicles.length < reportedTotal : lastPageSize === pageSize)
+      ) {
         const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
-        vehicles.push(...rowsFrom(pageResponse));
+        const pageRows = rowsFrom(pageResponse);
+        if (pageRows.length === 0) break;
+        vehicles.push(...pageRows);
+        lastPageSize = pageRows.length;
+        page += 1;
       }
+      const totalCount = reportedTotal ?? vehicles.length;
       // Guarda a frota completa e seus relacionamentos no cache do MovSat.
       const snapshot = { vehicles, count: totalCount };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
@@ -511,7 +538,7 @@ export function Associados() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Softruck</h2>
-                <Badge color="blue">amostra de 10 veículos</Badge>
+                <Badge color="green">frota completa</Badge>
               </div>
               <p className="mt-1 text-sm text-slate-500">Consulte os veículos e aproveite os usuários, rastreadores e IMEIs retornados para criar ou atualizar os vínculos correspondentes no MovSat.</p>
             </div>
@@ -520,13 +547,13 @@ export function Associados() {
             </Button>
           </div>
           {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
-          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando amostra de até 10 registros e salvando no MovSat…</p>}
+          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando todas as páginas da frota Softruck…</p>}
           {softruckLoaded && (
             <>
               <div className="mb-4 grid grid-cols-1 gap-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos na Softruck</p>
-                  <p className="mt-1 text-xl font-semibold">{(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</p>
+                  <p className="text-xs text-slate-500">Veículos carregados da Softruck</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')} <span className="text-sm font-normal text-slate-500">de {(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</span></p>
                 </div>
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
