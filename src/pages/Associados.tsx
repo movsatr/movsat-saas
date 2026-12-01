@@ -230,8 +230,27 @@ export function Associados() {
         lastPageSize = pageRows.length;
         page += 1;
       }
+      // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
+      // Limita a concorrência para não disparar centenas de requisições simultâneas.
+      const associationBatchSize = 5;
+      for (let start = 0; start < vehicles.length; start += associationBatchSize) {
+        const batch = vehicles.slice(start, start + associationBatchSize);
+        await Promise.all(batch.map(async (vehicle) => {
+          const vehicleId = softruckId(vehicle);
+          if (!vehicleId) return;
+          const [deviceResponse, userResponse] = await Promise.all([
+            fetchResource('vehicle_devices', 1, vehicleId, pageSize),
+            fetchResource('vehicle_users', 1, vehicleId, pageSize),
+          ]);
+          const devices = rowsFrom(deviceResponse);
+          const users = rowsFrom(userResponse);
+          if (devices.length) vehicle.__devices = devices;
+          if (users.length) vehicle.__users = users;
+        }));
+      }
+
       const totalCount = reportedTotal ?? vehicles.length;
-      // Guarda a frota completa e seus relacionamentos no cache do MovSat.
+      // Cache guarda veículos junto dos dispositivos e usuários associados.
       const snapshot = { vehicles, count: totalCount };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'full_fleet', payload: snapshot, updated_at: new Date().toISOString(),
