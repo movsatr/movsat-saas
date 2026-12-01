@@ -296,8 +296,8 @@ export function Associados() {
       // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
       // Limita a concorrência para não disparar centenas de requisições simultâneas.
       const associationBatchSize = 5;
-      for (let start = 0; start < vehicles.length; start += associationBatchSize) {
-        const batch = vehicles.slice(start, start + associationBatchSize);
+      for (let start = 0; start < activeVehicles.length; start += associationBatchSize) {
+        const batch = activeVehicles.slice(start, start + associationBatchSize);
         await Promise.all(batch.map(async (vehicle) => {
           const vehicleId = softruckId(vehicle);
           if (!vehicleId) return;
