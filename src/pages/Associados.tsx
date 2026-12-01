@@ -343,11 +343,22 @@ export function Associados() {
           const cpfKey = normalizeDocument(userCpf);
           const emailKey = usableEmail(userEmail);
           const nameKey = normalizeIdentity(userName);
-          const matches = cpfKey
+          let matches = cpfKey
             ? associateCache.filter((item) => normalizeDocument(item.cpf_cnpj) === cpfKey)
             : emailKey
               ? associateCache.filter((item) => usableEmail(item.email) === emailKey)
               : associateCache.filter((item) => normalizeIdentity(item.nome) === nameKey);
+
+          // Se o CPF chegou agora, permite completar um cadastro antigo sem CPF
+          // pelo e-mail real; nunca usa e-mail genérico nem conflita com outro CPF.
+          if (cpfKey && matches.length === 0 && emailKey) {
+            matches = associateCache.filter((item) =>
+              usableEmail(item.email) === emailKey && !normalizeDocument(item.cpf_cnpj)
+            );
+          }
+          if (matches.length === 0 && !cpfKey && !emailKey) {
+            matches = associateCache.filter((item) => normalizeIdentity(item.nome) === nameKey);
+          }
 
           // E-mail genérico ("naotem@gmail.com") nunca é chave de identidade.
           // Se o nome não for único, não vincula nem cria outro cadastro às cegas.
