@@ -148,7 +148,6 @@ export function Associados() {
   const [deleteTarget, setDeleteTarget] = useState<Associado | null>(null);
   const [form, setForm] = useState<Partial<Associado>>({});
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
-  const [softruckTotalCount, setSoftruckTotalCount] = useState(0);
   const [softruckInactiveCount, setSoftruckInactiveCount] = useState(0);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -319,7 +318,6 @@ export function Associados() {
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a frota: ' + cacheError.message);
       setSoftruckVehicles(activeVehicles);
-      setSoftruckTotalCount(activeVehicles.length);
       setSoftruckInactiveCount(inactiveCount);
       setSoftruckLoaded(true);
       toast.success('Softruck: ' + activeVehicles.length + ' veículos ativos e ' + inactiveCount + ' desativados preservados no histórico, após remover IDs repetidos.');
@@ -522,7 +520,6 @@ export function Associados() {
         ? uniqueSoftruckVehicles(snapshot.activeVehicles.map(asRecord)).filter(isSoftruckActive)
         : cachedVehicles.filter(isSoftruckActive);
       setSoftruckVehicles(activeVehicles);
-      setSoftruckTotalCount(activeVehicles.length);
       setSoftruckInactiveCount(cachedVehicles.length - activeVehicles.length);
       setSoftruckLoaded(true);
     })();
