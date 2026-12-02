@@ -156,12 +156,6 @@ Deno.serve(async (req: Request) => {
     query.set("page", String(page));
     query.set("limit", String(limit));
 
-    if (resource === "devices" || resource === "users") {
-      // Consultas globais usadas para reconciliar os totais ativos do painel.
-      query.set("count", "true");
-      query.set("attributes", "*");
-    }
-
     if (resource === "vehicles") {
       // A tela oficial da Softruck envia os filtros dentro de "q" em Base64.
       // Manter a rota sem barra final: /api/v5/vehicles.
