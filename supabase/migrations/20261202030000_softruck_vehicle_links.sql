@@ -1,3 +1,6 @@
+-- Vehicle year can be absent in the Softruck source; keep the vehicle instead of inventing a year.
+ALTER TABLE public.veiculos ALTER COLUMN ano DROP NOT NULL;
+
 -- Preserve every Softruck user/device association for a local vehicle.
 -- The legacy veiculos.associado_id/rastreador_id columns remain as primary shortcuts.
 CREATE TABLE IF NOT EXISTS public.softruck_vehicle_links (
