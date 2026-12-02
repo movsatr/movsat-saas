@@ -374,8 +374,11 @@ export function Associados() {
       for (const inactiveSource of softruckInactiveVehicles) {
         const externalId = softruckId(inactiveSource);
         const inactivePlate = softruckPlate(inactiveSource);
-        const matches = externalId
+        const externalMatches = externalId
           ? vehicleCache.filter((item) => String(item.id_externo ?? '') === externalId)
+          : [];
+        const matches = externalMatches.length
+          ? externalMatches
           : vehicleCache.filter((item) => normalizeIdentity(item.placa) === normalizeIdentity(inactivePlate));
         if (matches.length > 1) {
           throw new Error('Mais de um veículo do MovSat corresponde ao registro desativado da Softruck: ' + (inactivePlate || externalId));
