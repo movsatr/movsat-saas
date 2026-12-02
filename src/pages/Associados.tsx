@@ -224,6 +224,7 @@ export function Associados() {
   const [softruckActiveDeviceIds, setSoftruckActiveDeviceIds] = useState<Set<string>>(new Set());
   const [softruckActiveUserIds, setSoftruckActiveUserIds] = useState<Set<string>>(new Set());
   const [softruckRelationsReady, setSoftruckRelationsReady] = useState(false);
+  const [softruckLinkSchemaReady, setSoftruckLinkSchemaReady] = useState(false);
   const [softruckDuplicatePlates, setSoftruckDuplicatePlates] = useState<string[]>([]);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -429,6 +430,8 @@ export function Associados() {
         }));
       }
 
+      const { error: linkSchemaError } = await supabase.from('softruck_vehicle_links').select('id').limit(1);
+      const linkSchemaReady = !linkSchemaError;
       const totalCount = vehicles.length;
       // Preserva a resposta bruta e todos os estados; somente registros explicitamente ativos
       // ficam disponíveis para importação. IDs repetidos são consolidados; placas ambíguas são sinalizadas.
@@ -461,6 +464,7 @@ export function Associados() {
       setSoftruckActiveDeviceIds(new Set(activeDeviceIds));
       setSoftruckActiveUserIds(new Set(activeUserIds));
       setSoftruckRelationsReady(true);
+      setSoftruckLinkSchemaReady(linkSchemaReady);
       setSoftruckDuplicatePlates([...repeatedPlates]);
       setSoftruckLoaded(true);
       toast.success('Softruck consultada: ' + activeVehicles.length + ' veículos ativos, ' + activeDeviceCount + ' dispositivos ativos e ' + activeUserCount + ' usuários ativos.');
@@ -479,6 +483,10 @@ export function Associados() {
     if (!softruckVehicles.length && !softruckInactiveVehicles.length) return;
     if (!softruckRelationsReady) {
       toast.error('Atualize a consulta Softruck antes de importar: o cache não contém os vínculos completos de usuários e dispositivos.');
+      return;
+    }
+    if (!softruckLinkSchemaReady) {
+      toast.error('Importação bloqueada: a estrutura de vínculos Softruck ainda não foi aplicada ao banco.');
       return;
     }
     setSoftruckLoading(true);
@@ -751,6 +759,9 @@ export function Associados() {
         .select('payload').eq('cache_key', 'full_fleet').maybeSingle();
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
+      const { error: linkSchemaError } = await supabase.from('softruck_vehicle_links').select('id').limit(1);
+      if (!active) return;
+      setSoftruckLinkSchemaReady(!linkSchemaError);
       const cachedVehicles = uniqueSoftruckVehicles((Array.isArray(snapshot.vehicles) ? snapshot.vehicles : []).map(asRecord));
       const activeVehicles = cachedVehicles.filter((vehicle) => softruckActiveState(vehicle) === true);
       const inactiveVehicles = cachedVehicles.filter((vehicle) => softruckActiveState(vehicle) === false);
@@ -956,8 +967,9 @@ export function Associados() {
                 </div>
               )}
               {!softruckRelationsReady && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Este cache é anterior à consulta completa de dispositivos e usuários. Atualize a consulta antes de importar.</p>}
+              {!softruckLinkSchemaReady && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">A estrutura de múltiplos vínculos ainda não está aplicada no banco. A importação permanece bloqueada para evitar gravação parcial.</p>}
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading || !softruckRelationsReady}>Aproveitar dados no MovSat</Button>
+                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading || !softruckRelationsReady || !softruckLinkSchemaReady}>Aproveitar dados no MovSat</Button>
                 <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
               </div>
               <div className="mb-3 max-w-sm">
