@@ -213,6 +213,8 @@ export function Associados() {
   const [softruckDeviceActive, setSoftruckDeviceActive] = useState<number | null>(null);
   const [softruckUserTotal, setSoftruckUserTotal] = useState<number | null>(null);
   const [softruckUserActive, setSoftruckUserActive] = useState<number | null>(null);
+  const [softruckActiveDeviceIds, setSoftruckActiveDeviceIds] = useState<Set<string>>(new Set());
+  const [softruckActiveUserIds, setSoftruckActiveUserIds] = useState<Set<string>>(new Set());
   const [softruckDuplicatePlates, setSoftruckDuplicatePlates] = useState<string[]>([]);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -443,6 +445,8 @@ export function Associados() {
       setSoftruckDeviceActive(activeDeviceCount);
       setSoftruckUserTotal(userResult.reportedTotal ?? userResult.records.length);
       setSoftruckUserActive(activeUserCount);
+      setSoftruckActiveDeviceIds(new Set(deviceResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
+      setSoftruckActiveUserIds(new Set(userResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
       setSoftruckDuplicatePlates([...repeatedPlates]);
       setSoftruckLoaded(true);
       toast.success('Softruck consultada: ' + activeVehicles.length + ' veículos ativos, ' + activeDeviceCount + ' dispositivos ativos e ' + activeUserCount + ' usuários ativos.');
@@ -525,7 +529,11 @@ export function Associados() {
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
         const color = firstText(attrs.color, sourceVehicle.color);
-        const userRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
+        const userRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']).filter((row) => {
+          const nested = relationRows(row, ['user', 'owner', 'person', 'customer'])[0] ?? row;
+          const id = softruckRelationId(nested, 'user') || softruckRelationId(row, 'user');
+          return id ? softruckActiveUserIds.has(id) : softruckActiveState(nested) === true;
+        });
         const userLinks: Array<{ externalId: string; associadoId: string | null; source: SoftruckRecord }> = [];
         let associadoId: string | null = null;
         // Um veículo pode ter vários usuários. Importa todos e mantém o primeiro
@@ -588,7 +596,11 @@ export function Associados() {
           if (!associadoId && currentAssociateId) associadoId = currentAssociateId;
         }
 
-        const deviceRows = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
+        const deviceRows = relationRows(sourceVehicle, ['__devices', 'devices', 'device']).filter((row) => {
+          const nested = relationRows(row, ['device', 'tracker'])[0] ?? row;
+          const id = softruckRelationId(nested, 'device') || softruckRelationId(row, 'device');
+          return id ? softruckActiveDeviceIds.has(id) : softruckActiveState(nested) === true;
+        });
         const deviceLinks: Array<{ externalId: string; rastreadorId: string | null; source: SoftruckRecord }> = [];
         let rastreadorId: string | null = null;
         const devicesToImport = deviceRows.length ? deviceRows : [{
@@ -724,6 +736,8 @@ export function Associados() {
       setSoftruckDeviceActive(typeof snapshot.devicesActiveCount === 'number' ? snapshot.devicesActiveCount : null);
       setSoftruckUserTotal(typeof snapshot.usersReportedTotal === 'number' ? snapshot.usersReportedTotal : typeof snapshot.usersCount === 'number' ? snapshot.usersCount : null);
       setSoftruckUserActive(typeof snapshot.usersActiveCount === 'number' ? snapshot.usersActiveCount : null);
+      setSoftruckActiveDeviceIds(new Set((Array.isArray(snapshot.devices) ? snapshot.devices : []).map(asRecord).filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
+      setSoftruckActiveUserIds(new Set((Array.isArray(snapshot.users) ? snapshot.users : []).map(asRecord).filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
       setSoftruckDuplicatePlates([...duplicatePlates]);
       setSoftruckLoaded(true);
     })();
