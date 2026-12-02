@@ -20,17 +20,13 @@ import { Automacao } from '@/pages/Automacao';
 import { Tarefas } from '@/pages/Tarefas';
 import { Veiculos } from '@/pages/Veiculos';
 
-import type { Role } from '@/types';
 import { canAccessPage } from '@/lib/permissions';
 
 function PageRouter() {
   const { page } = useNav();
   const { profile } = useAuth();
 
-  if (!canAccessPage(profile?.role, page)) {',
-      'diretoria',
-      'administrador',
-    ];
+  if (!canAccessPage(profile?.role, page)) {
 
 
     return (
