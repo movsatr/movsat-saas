@@ -11,6 +11,7 @@ import { GlobalSearch } from '@/components/GlobalSearch';
 import { supabase } from '@/lib/supabase';
 
 import type { Notification, Task, Role } from '@/types';
+import { PAGE_ACCESS } from '@/lib/permissions';
 
 import {
   SeverityBadge,
@@ -29,84 +30,86 @@ interface NavItem {
 
 /* =========================================================
    NAVEGAÇÃO
-   ========================================================= */
-
-const navItems: NavItem[] = [
+   =============const navItems: NavItem[] = [
   {
     key: 'dashboard',
     label: 'Dashboard',
     icon: LayoutDashboard,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['dashboard'],
   },
   {
     key: 'associados',
     label: 'Associados',
     icon: Users,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['associados'],
   },
   {
     key: 'rastreadores',
     label: 'Rastreadores',
     icon: Truck,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['rastreadores'],
   },
   {
     key: 'veiculos',
     label: 'Veículos',
     icon: Car,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['veiculos'],
   },
   {
     key: 'ordens',
     label: 'Ordens de Serviço',
     icon: Wrench,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['ordens'],
   },
   {
     key: 'prestadores',
     label: 'Prestadores',
     icon: Users,
-    roles: ['supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['prestadores'],
   },
   {
     key: 'estoque',
     label: 'Estoque',
     icon: Package,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['estoque'],
   },
   {
     key: 'financeiro',
     label: 'Financeiro',
     icon: DollarSign,
-    roles: ['diretoria', 'administrador'],
+    roles: PAGE_ACCESS['financeiro'],
   },
   {
     key: 'base-tecnica',
     label: 'Base Técnica',
     icon: FileText,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['base-tecnica'],
   },
   {
     key: 'inteligencia',
     label: 'Inteligência',
     icon: Brain,
-    roles: ['supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['inteligencia'],
   },
   {
     key: 'automacao',
     label: 'Automação',
     icon: Zap,
-    roles: ['supervisor', 'administrador'],
+    roles: PAGE_ACCESS['automacao'],
   },
   {
     key: 'tarefas',
     label: 'Tarefas',
     icon: ListTodo,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
+    roles: PAGE_ACCESS['tarefas'],
   },
   {
     key: 'administrador',
     label: 'Administração',
+    icon: Shield,
+    roles: PAGE_ACCESS['administrador'],
+  },
+];ação',
     icon: Shield,
     roles: ['administrador'],
   },
