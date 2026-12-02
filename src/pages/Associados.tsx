@@ -216,6 +216,7 @@ export function Associados() {
   const [softruckUserActive, setSoftruckUserActive] = useState<number | null>(null);
   const [softruckActiveDeviceIds, setSoftruckActiveDeviceIds] = useState<Set<string>>(new Set());
   const [softruckActiveUserIds, setSoftruckActiveUserIds] = useState<Set<string>>(new Set());
+  const [softruckRelationsReady, setSoftruckRelationsReady] = useState(false);
   const [softruckDuplicatePlates, setSoftruckDuplicatePlates] = useState<string[]>([]);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -450,6 +451,7 @@ export function Associados() {
       setSoftruckUserActive(activeUserCount);
       setSoftruckActiveDeviceIds(new Set(activeDeviceIds));
       setSoftruckActiveUserIds(new Set(activeUserIds));
+      setSoftruckRelationsReady(true);
       setSoftruckDuplicatePlates([...repeatedPlates]);
       setSoftruckLoaded(true);
       toast.success('Softruck consultada: ' + activeVehicles.length + ' veículos ativos, ' + activeDeviceCount + ' dispositivos ativos e ' + activeUserCount + ' usuários ativos.');
@@ -466,6 +468,10 @@ export function Associados() {
   const importSoftruckData = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
     if (!softruckVehicles.length && !softruckInactiveVehicles.length) return;
+    if (!softruckRelationsReady) {
+      toast.error('Atualize a consulta Softruck antes de importar: o cache não contém os vínculos completos de usuários e dispositivos.');
+      return;
+    }
     setSoftruckLoading(true);
     let associatesCreated = 0;
     let associatesSkippedAmbiguous = 0;
@@ -739,8 +745,10 @@ export function Associados() {
       setSoftruckDeviceActive(typeof snapshot.devicesActiveCount === 'number' ? snapshot.devicesActiveCount : null);
       setSoftruckUserTotal(typeof snapshot.usersReportedTotal === 'number' ? snapshot.usersReportedTotal : typeof snapshot.usersCount === 'number' ? snapshot.usersCount : null);
       setSoftruckUserActive(typeof snapshot.usersActiveCount === 'number' ? snapshot.usersActiveCount : null);
+      const hasCachedRelations = Array.isArray(snapshot.devicesActiveIds) && Array.isArray(snapshot.usersActiveIds);
       setSoftruckActiveDeviceIds(new Set((Array.isArray(snapshot.devicesActiveIds) ? snapshot.devicesActiveIds : []).filter((id): id is string => typeof id === 'string')));
       setSoftruckActiveUserIds(new Set((Array.isArray(snapshot.usersActiveIds) ? snapshot.usersActiveIds : []).filter((id): id is string => typeof id === 'string')));
+      setSoftruckRelationsReady(hasCachedRelations);
       setSoftruckDuplicatePlates([...duplicatePlates]);
       setSoftruckLoaded(true);
     })();
@@ -926,8 +934,9 @@ export function Associados() {
                   {softruckDuplicatePlates.length > 0 && <p>{softruckDuplicatePlates.length} placas vinculadas a IDs distintos; somente esses registros serão ignorados para evitar mesclagem indevida.</p>}
                 </div>
               )}
+              {!softruckRelationsReady && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Este cache é anterior à consulta completa de dispositivos e usuários. Atualize a consulta antes de importar.</p>}
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
+                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading || !softruckRelationsReady}>Aproveitar dados no MovSat</Button>
                 <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
               </div>
               <div className="mb-3 max-w-sm">
