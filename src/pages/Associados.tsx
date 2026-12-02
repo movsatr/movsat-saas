@@ -212,23 +212,38 @@ export function Associados() {
       };
 
       // Busca paginada de toda a frota retornada pela API Softruck V5.
-      const pageSize = 100;
+      // Usa exatamente a consulta V5 validada no navegador: count=true, page=1, limit=20.
+      const pageSize = 20;
       const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
       const reportedTotal = totalFrom(firstResponse);
       const vehicles = [...rowsFrom(firstResponse)];
+      const vehicleKeys = new Set(vehicles.map((vehicle) => softruckId(vehicle) || softruckPlate(vehicle)).filter(Boolean));
       let page = 2;
       let lastPageSize = vehicles.length;
-      // Continua até atingir o total informado pela API; sem total, segue enquanto houver página cheia.
+      // O total vem do count real da Softruck; deduplica e interrompe se a API repetir uma página.
       while (
         page <= 1000 &&
-        (reportedTotal !== null ? vehicles.length < reportedTotal : lastPageSize === pageSize)
+        (reportedTotal !== null ? vehicleKeys.size < reportedTotal : lastPageSize === pageSize)
       ) {
         const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
         const pageRows = rowsFrom(pageResponse);
         if (pageRows.length === 0) break;
-        vehicles.push(...pageRows);
+        let added = 0;
+        for (const vehicle of pageRows) {
+          const key = softruckId(vehicle) || softruckPlate(vehicle);
+          if (!key || vehicleKeys.has(key)) continue;
+          vehicleKeys.add(key);
+          vehicles.push(vehicle);
+          added += 1;
+        }
+        if (added === 0) {
+          throw new Error('A Softruck repetiu uma página inteira de veículos. Consulta interrompida para evitar importar uma frota incompleta.');
+        }
         lastPageSize = pageRows.length;
         page += 1;
+      }
+      if (reportedTotal !== null && vehicleKeys.size !== reportedTotal) {
+        throw new Error('Frota incompleta da Softruck: ' + vehicleKeys.size + ' veículos únicos recebidos de ' + reportedTotal + ' informados pela API.');
       }
       // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
       // Limita a concorrência para não disparar centenas de requisições simultâneas.

@@ -265,7 +265,7 @@ Deno.serve(async (req: Request) => {
       source: "softruck_api_v5_login",
       resource,
       endpoint: pathBuilder(id),
-      query: { page: page - 1, limit },
+      query: { page, limit },
       data,
     });
   } catch (error) {
