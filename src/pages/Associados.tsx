@@ -374,6 +374,7 @@ export function Associados() {
       for (const inactiveSource of softruckInactiveVehicles) {
         const externalId = softruckId(inactiveSource);
         const inactivePlate = softruckPlate(inactiveSource);
+        if (!externalId && !inactivePlate) continue;
         const externalMatches = externalId
           ? vehicleCache.filter((item) => String(item.id_externo ?? '') === externalId)
           : [];
