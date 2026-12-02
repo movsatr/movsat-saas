@@ -689,7 +689,7 @@ export function Associados() {
             })),
             ...deviceLinks.map((link) => ({
               vehicle_id: localVehicleId, association_type: 'device', external_id: link.externalId,
-              associado_id: null, rastreador_id: link.rastreadorId, is_active: true, source_payload: link.source,
+              associado_id: null, rastreador_id: link.rastreadorId, is_active: true, source_payload: { id: link.source.id, uuid: link.source.uuid, type: link.source.type },
             })),
           ];
           if (associationLinks.length) {
