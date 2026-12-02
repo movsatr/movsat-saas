@@ -21,38 +21,18 @@ import { Tarefas } from '@/pages/Tarefas';
 import { Veiculos } from '@/pages/Veiculos';
 
 import type { Role } from '@/types';
+import { canAccessPage } from '@/lib/permissions';
 
 function PageRouter() {
   const { page } = useNav();
   const { profile } = useAuth();
 
-  const role: Role = profile?.role || 'operador';
-
-  const access: Record<string, Role[]> = {
-    dashboard: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    associados: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    rastreadores: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    veiculos: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    ordens: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    prestadores: ['supervisor', 'diretoria', 'administrador'],
-    estoque: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    financeiro: ['diretoria', 'administrador'],
-    'base-tecnica': ['operador', 'supervisor', 'diretoria', 'administrador'],
-    inteligencia: ['supervisor', 'diretoria', 'administrador'],
-    automacao: ['supervisor', 'diretoria', 'administrador'],
-    tarefas: ['operador', 'supervisor', 'diretoria', 'administrador'],
-    administrador: ['administrador'],
-  };
-
-  const allowed =
-    access[page] || [
-      'operador',
-      'supervisor',
+  if (!canAccessPage(profile?.role, page)) {',
       'diretoria',
       'administrador',
     ];
 
-  if (!allowed.includes(role)) {
+
     return (
       <div className="flex items-center justify-center py-20 text-center">
         <div>
