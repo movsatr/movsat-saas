@@ -676,7 +676,7 @@ export function Associados() {
             const { data: insertedVehicle, error } = await supabase.from('veiculos').insert(vehiclePayload).select('id').single();
             if (error) throw error;
             localVehicleId = insertedVehicle.id;
-            vehicleCache.push({ id: localVehicleId, placa: plate, id_externo: externalVehicleId || null, modelo: vehiclePayload.modelo, ano: resolvedYear, status: 'ativo' });
+            vehicleCache.push({ id: localVehicleId, placa: plate, id_externo: externalVehicleId || null });
             vehiclesCreated += 1;
           }
 
