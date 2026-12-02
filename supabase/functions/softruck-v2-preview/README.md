@@ -10,3 +10,6 @@ Esta função existe somente para validar a API pública V2 sem substituir a fun
 - Rate limit: o cliente Preview espaça as chamadas em pelo menos 1,3 s; o token de acesso é reutilizado em memória por até 270 s.
 
 A função aceita somente GET, exige sessão Supabase válida e perfil administrador/diretoria. Não grava dados de negócio na Softruck nem importa cadastros locais. A tela apenas guarda o resultado de consulta na tabela de cache já existente.
+
+
+O Preview exige as variáveis públicas `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas exclusivamente para esta branch.
