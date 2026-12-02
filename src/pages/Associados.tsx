@@ -685,13 +685,18 @@ export function Associados() {
           const associationLinks = [
             ...userLinks.map((link) => ({
               vehicle_id: localVehicleId, association_type: 'user', external_id: link.externalId,
-              associado_id: link.associadoId, rastreador_id: null, is_active: true, source_payload: link.source,
+              associado_id: link.associadoId, rastreador_id: null, is_active: true, source_payload: { id: link.source.id, uuid: link.source.uuid, type: link.source.type },
             })),
             ...deviceLinks.map((link) => ({
               vehicle_id: localVehicleId, association_type: 'device', external_id: link.externalId,
               associado_id: null, rastreador_id: link.rastreadorId, is_active: true, source_payload: link.source,
             })),
           ];
+          const { error: deactivateLinksError } = await supabase
+            .from('softruck_vehicle_links')
+            .update({ is_active: false })
+            .eq('vehicle_id', localVehicleId);
+          if (deactivateLinksError) throw new Error('Falha ao atualizar histórico de vínculos Softruck: ' + deactivateLinksError.message);
           if (associationLinks.length) {
             const { error } = await supabase.from('softruck_vehicle_links').upsert(associationLinks, {
               onConflict: 'vehicle_id,association_type,external_id',
