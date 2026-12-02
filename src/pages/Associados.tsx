@@ -210,6 +210,8 @@ export function Associados() {
   const [softruckInactiveVehicles, setSoftruckInactiveVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckInactiveCount, setSoftruckInactiveCount] = useState(0);
   const [softruckUnknownCount, setSoftruckUnknownCount] = useState(0);
+  const [softruckVehicleTotal, setSoftruckVehicleTotal] = useState<number | null>(null);
+  const [softruckVehicleRawTotal, setSoftruckVehicleRawTotal] = useState<number | null>(null);
   const [softruckDeviceTotal, setSoftruckDeviceTotal] = useState<number | null>(null);
   const [softruckDeviceActive, setSoftruckDeviceActive] = useState<number | null>(null);
   const [softruckUserTotal, setSoftruckUserTotal] = useState<number | null>(null);
@@ -445,6 +447,8 @@ export function Associados() {
       setSoftruckInactiveVehicles(inactiveVehicles);
       setSoftruckInactiveCount(inactiveCount);
       setSoftruckUnknownCount(unknownVehicles.length);
+      setSoftruckVehicleTotal(totalCount);
+      setSoftruckVehicleRawTotal(rawVehicles.length);
       setSoftruckDeviceTotal(deviceResult.reportedTotal ?? deviceResult.records.length);
       setSoftruckDeviceActive(activeDeviceCount);
       setSoftruckUserTotal(userResult.reportedTotal ?? userResult.records.length);
@@ -741,6 +745,8 @@ export function Associados() {
       setSoftruckInactiveVehicles(inactiveVehicles);
       setSoftruckInactiveCount(inactiveVehicles.length);
       setSoftruckUnknownCount(unknownVehicles.length);
+      setSoftruckVehicleTotal(cachedVehicles.length);
+      setSoftruckVehicleRawTotal(typeof snapshot.rawCount === 'number' ? snapshot.rawCount : cachedVehicles.length);
       setSoftruckDeviceTotal(typeof snapshot.devicesReportedTotal === 'number' ? snapshot.devicesReportedTotal : typeof snapshot.devicesCount === 'number' ? snapshot.devicesCount : null);
       setSoftruckDeviceActive(typeof snapshot.devicesActiveCount === 'number' ? snapshot.devicesActiveCount : null);
       setSoftruckUserTotal(typeof snapshot.usersReportedTotal === 'number' ? snapshot.usersReportedTotal : typeof snapshot.usersCount === 'number' ? snapshot.usersCount : null);
@@ -915,9 +921,9 @@ export function Associados() {
             <>
               <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos ativos confirmados</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
-                  <p className="mt-1 text-xs text-slate-500">{softruckInactiveCount.toLocaleString('pt-BR')} desativados; {softruckUnknownCount.toLocaleString('pt-BR')} sem status confirmado.</p>
+                  <p className="text-xs text-slate-500">Veículos ativos confirmados / total único</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')} / {(softruckVehicleTotal ?? 0).toLocaleString('pt-BR')}</p>
+                  <p className="mt-1 text-xs text-slate-500">{softruckInactiveCount.toLocaleString('pt-BR')} desativados; {softruckUnknownCount.toLocaleString('pt-BR')} sem status. Brutos recebidos: {(softruckVehicleRawTotal ?? 0).toLocaleString('pt-BR')}.</p>
                 </div>
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
                   <p className="text-xs text-slate-500">Dispositivos ativos / total</p>
