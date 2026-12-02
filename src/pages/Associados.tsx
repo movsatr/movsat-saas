@@ -246,10 +246,8 @@ export function Associados() {
         await Promise.all(batch.map(async (vehicle) => {
           const vehicleId = softruckId(vehicle);
           if (!vehicleId) return;
-          const [deviceResponse, userResponse] = await Promise.all([
-            fetchResource('vehicle_devices', 1, vehicleId, pageSize),
-            fetchResource('vehicle_users', 1, vehicleId, pageSize),
-          ]);
+          const deviceResponse = await fetchResource('vehicle_devices', 1, vehicleId, pageSize);
+          const userResponse = await fetchResource('vehicle_users', 1, vehicleId, pageSize);
           const devices = rowsFrom(deviceResponse);
           const users = rowsFrom(userResponse);
           if (devices.length) vehicle.__devices = devices;
