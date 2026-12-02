@@ -76,6 +76,24 @@ function relationRows(record: SoftruckRecord, keys: string[]): SoftruckRecord[] 
   return [];
 }
 
+function associationIds(record: SoftruckRecord, relationName: string): string[] {
+  const relationships = asRecord(record.relationships);
+  const relation = asRecord(relationships[relationName]);
+  const raw = relation.data ?? record[relationName];
+  const entries = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
+  return entries.map((entry) => {
+    if (typeof entry === 'string' || typeof entry === 'number') return String(entry);
+    const item = asRecord(entry);
+    const nestedData = asRecord(item.data);
+    return firstText(item.id, nestedData.id);
+  }).filter(Boolean);
+}
+
+function associationIsActive(record: SoftruckRecord): boolean {
+  const attrs = asRecord(record.attributes);
+  return record.deleted_at == null && attrs.deleted_at == null;
+}
+
 function softruckPlate(record: SoftruckRecord): string {
   const attributes = asRecord(record.attributes);
   return firstText(record.plate, record.license_plate, record.licensePlate, record.registration, record.vehicle_plate, attributes.plate, attributes.license_plate).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -181,21 +199,16 @@ export function Associados() {
       const token = sessionData.session?.access_token;
       if (sessionError || !token) throw new Error('Sessão inválida. Entre novamente para consultar a Softruck.');
 
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v2-preview';
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
+      let lastSoftruckRequestAt = 0;
       const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
+        const waitMs = Math.max(0, 1300 - (Date.now() - lastSoftruckRequestAt));
+        if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+        lastSoftruckRequestAt = Date.now();
         const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
         if (id) query.set('id', id);
-        if (resource === 'vehicles') {
-          // Reproduz os includes usados pelo próprio painel web da Softruck V5.
-          query.set('count', 'true');
-          query.set('attributes', '*');
-          query.set('includes[last_gps]', '*');
-          query.set('includes[enterprise]', 'name,cnpj');
-          query.set('includes[devices]', 'name,imei,code');
-          query.set('includes[tags]', '*');
-          query.set('sort[plate]', '1');
-        }
+        // A API pública V2 recebe page e limit diretamente; o total vem de count=true na Edge Function.
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
           signal: AbortSignal.timeout(45000),
@@ -211,9 +224,34 @@ export function Associados() {
         return payload.data;
       };
 
-      // Busca paginada de toda a frota retornada pela API Softruck V5.
-      // Usa exatamente a consulta V5 validada no navegador: count=true, page=1, limit=20.
-      const pageSize = 20;
+      // Consulta oficial da API pública V2: paginação iniciando em 1 e até 100 registros.
+      const pageSize = 100;
+      const fetchAllResource = async (resource: 'devices' | 'users') => {
+        const first = await fetchResource(resource, 1, undefined, pageSize);
+        const total = totalFrom(first);
+        const records = [...rowsFrom(first)];
+        const keys = new Set(records.map((record) => firstText(record.id, record.uuid)).filter(Boolean));
+        let currentPage = 2;
+        let lastPageSize = records.length;
+        while (currentPage <= 1000 && (total !== null ? keys.size < total : lastPageSize === pageSize)) {
+          const response = await fetchResource(resource, currentPage, undefined, pageSize);
+          const rows = rowsFrom(response);
+          if (!rows.length) break;
+          lastPageSize = rows.length;
+          for (const row of rows) {
+            const key = firstText(row.id, row.uuid);
+            if (!key || keys.has(key)) continue;
+            keys.add(key);
+            records.push(row);
+          }
+          currentPage += 1;
+        }
+        if (total !== null && keys.size !== total) {
+          throw new Error('Consulta incompleta de ' + resource + ': ' + keys.size + ' registros únicos de ' + total + ' informados pela API.');
+        }
+        return records;
+      };
+
       const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
       const reportedTotal = totalFrom(firstResponse);
       const vehicles = [...rowsFrom(firstResponse)];
@@ -245,23 +283,34 @@ export function Associados() {
       if (reportedTotal !== null && vehicleKeys.size !== reportedTotal) {
         throw new Error('Frota incompleta da Softruck: ' + vehicleKeys.size + ' veículos únicos recebidos de ' + reportedTotal + ' informados pela API.');
       }
-      // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
-      // Limita a concorrência para não disparar centenas de requisições simultâneas.
-      const associationBatchSize = 5;
-      for (let start = 0; start < vehicles.length; start += associationBatchSize) {
-        const batch = vehicles.slice(start, start + associationBatchSize);
-        await Promise.all(batch.map(async (vehicle) => {
-          const vehicleId = softruckId(vehicle);
-          if (!vehicleId) return;
-          const [deviceResponse, userResponse] = await Promise.all([
-            fetchResource('vehicle_devices', 1, vehicleId, pageSize),
-            fetchResource('vehicle_users', 1, vehicleId, pageSize),
-          ]);
-          const devices = rowsFrom(deviceResponse);
-          const users = rowsFrom(userResponse);
-          if (devices.length) vehicle.__devices = devices;
-          if (users.length) vehicle.__users = users;
-        }));
+      // Resolve os IDs devolvidos pelas associações usando as listagens completas de dispositivos e usuários.
+      const allDevices = await fetchAllResource('devices');
+      const allUsers = await fetchAllResource('users');
+      const devicesById = new Map<string, SoftruckRecord>(
+        allDevices.map((device): [string, SoftruckRecord] => [firstText(device.id, device.uuid), device]).filter(([id]) => Boolean(id)),
+      );
+      const usersById = new Map<string, SoftruckRecord>(
+        allUsers.map((user): [string, SoftruckRecord] => [firstText(user.id, user.uuid), user]).filter(([id]) => Boolean(id)),
+      );
+
+      // A API pública V2 limita a 50 requisições/minuto. Cada chamada é serializada com intervalo mínimo de 1,3 s.
+      for (const vehicle of vehicles) {
+        const vehicleId = softruckId(vehicle);
+        if (!vehicleId) continue;
+        const deviceResponse = await fetchResource('vehicle_devices', 1, vehicleId, pageSize);
+        const userResponse = await fetchResource('vehicle_users', 1, vehicleId, pageSize);
+        const deviceAssociations = rowsFrom(deviceResponse).filter(associationIsActive);
+        const userAssociations = rowsFrom(userResponse).filter(associationIsActive);
+        const deviceIds = deviceAssociations
+          .flatMap((association) => associationIds(association, 'devices'))
+          .filter((id, index, all) => all.indexOf(id) === index);
+        const userIds = userAssociations
+          .flatMap((association) => associationIds(association, 'user'))
+          .filter((id, index, all) => all.indexOf(id) === index);
+        const resolvedDevices = deviceIds.map((id) => devicesById.get(id)).filter((device): device is SoftruckRecord => Boolean(device));
+        const resolvedUsers = userIds.map((id) => usersById.get(id)).filter((user): user is SoftruckRecord => Boolean(user));
+        if (resolvedDevices.length) vehicle.__devices = resolvedDevices;
+        if (resolvedUsers.length) vehicle.__users = resolvedUsers;
       }
 
       const totalCount = reportedTotal ?? vehicles.length;

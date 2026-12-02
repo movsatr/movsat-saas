@@ -24,5 +24,10 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/softruck-v5-api/index.ts"
 
+[functions.softruck-v2-preview]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/softruck-v2-preview/index.ts"
+
 [db.seed]
 enabled = false
