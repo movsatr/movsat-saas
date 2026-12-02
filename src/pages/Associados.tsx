@@ -395,8 +395,10 @@ export function Associados() {
         fetchAllResource('devices'),
         fetchAllResource('users'),
       ]);
-      const activeDeviceCount = deviceResult.records.filter((record) => softruckActiveState(record) === true).length;
-      const activeUserCount = userResult.records.filter((record) => softruckActiveState(record) === true).length;
+      const activeDeviceIds = deviceResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean);
+      const activeUserIds = userResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean);
+      const activeDeviceCount = activeDeviceIds.length;
+      const activeUserCount = activeUserIds.length;
       const deviceUnknownCount = deviceResult.records.filter((record) => softruckActiveState(record) === null).length;
       const userUnknownCount = userResult.records.filter((record) => softruckActiveState(record) === null).length;
       if (deviceUnknownCount || userUnknownCount) {
@@ -426,12 +428,12 @@ export function Associados() {
         vehicles, activeVehicles, inactiveVehicles, unknownVehicles,
         count: totalCount, reportedTotal, activeCount: activeVehicles.length, inactiveCount,
         unknownCount: unknownVehicles.length, rawCount: rawVehicles.length,
-        devices: deviceResult.records, devicesReportedTotal: deviceResult.reportedTotal,
+        devicesReportedTotal: deviceResult.reportedTotal,
         devicesRawCount: deviceResult.rawCount, devicesCount: deviceResult.records.length,
-        devicesActiveCount: activeDeviceCount,
-        users: userResult.records, usersReportedTotal: userResult.reportedTotal,
+        devicesActiveCount: activeDeviceCount, devicesActiveIds: activeDeviceIds,
+        usersReportedTotal: userResult.reportedTotal,
         usersRawCount: userResult.rawCount, usersCount: userResult.records.length,
-        usersActiveCount: activeUserCount,
+        usersActiveCount: activeUserCount, usersActiveIds: activeUserIds,
         duplicatePlates: [...repeatedPlates],
       };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
@@ -446,8 +448,8 @@ export function Associados() {
       setSoftruckDeviceActive(activeDeviceCount);
       setSoftruckUserTotal(userResult.reportedTotal ?? userResult.records.length);
       setSoftruckUserActive(activeUserCount);
-      setSoftruckActiveDeviceIds(new Set(deviceResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
-      setSoftruckActiveUserIds(new Set(userResult.records.filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
+      setSoftruckActiveDeviceIds(new Set(activeDeviceIds));
+      setSoftruckActiveUserIds(new Set(activeUserIds));
       setSoftruckDuplicatePlates([...repeatedPlates]);
       setSoftruckLoaded(true);
       toast.success('Softruck consultada: ' + activeVehicles.length + ' veículos ativos, ' + activeDeviceCount + ' dispositivos ativos e ' + activeUserCount + ' usuários ativos.');
@@ -737,8 +739,8 @@ export function Associados() {
       setSoftruckDeviceActive(typeof snapshot.devicesActiveCount === 'number' ? snapshot.devicesActiveCount : null);
       setSoftruckUserTotal(typeof snapshot.usersReportedTotal === 'number' ? snapshot.usersReportedTotal : typeof snapshot.usersCount === 'number' ? snapshot.usersCount : null);
       setSoftruckUserActive(typeof snapshot.usersActiveCount === 'number' ? snapshot.usersActiveCount : null);
-      setSoftruckActiveDeviceIds(new Set((Array.isArray(snapshot.devices) ? snapshot.devices : []).map(asRecord).filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
-      setSoftruckActiveUserIds(new Set((Array.isArray(snapshot.users) ? snapshot.users : []).map(asRecord).filter((record) => softruckActiveState(record) === true).map(softruckRecordKey).filter(Boolean)));
+      setSoftruckActiveDeviceIds(new Set((Array.isArray(snapshot.devicesActiveIds) ? snapshot.devicesActiveIds : []).filter((id): id is string => typeof id === 'string')));
+      setSoftruckActiveUserIds(new Set((Array.isArray(snapshot.usersActiveIds) ? snapshot.usersActiveIds : []).filter((id): id is string => typeof id === 'string')));
       setSoftruckDuplicatePlates([...duplicatePlates]);
       setSoftruckLoaded(true);
     })();
