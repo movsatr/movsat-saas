@@ -167,14 +167,23 @@ function duplicatePlateKeys(records: SoftruckRecord[]): Set<string> {
 }
 
 function uniqueResourceRecords(records: SoftruckRecord[]): SoftruckRecord[] {
-  const seen = new Set<string>();
-  return records.filter((record) => {
-    const key = softruckRecordKey(record);
-    if (!key) return true;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const byIdentity = new Map<string, SoftruckRecord>();
+  const withoutIdentity: SoftruckRecord[] = [];
+  for (const record of records) {
+    const keys = [record.id, record.uuid, record.user_id, record.device_id]
+      .map((value) => firstText(value)).filter(Boolean);
+    if (!keys.length) { withoutIdentity.push(record); continue; }
+    const existingKey = keys.find((key) => byIdentity.has(key));
+    const existing = existingKey ? byIdentity.get(existingKey) : undefined;
+    const merged = existing
+      ? { ...existing, ...record, attributes: { ...asRecord(existing.attributes), ...asRecord(record.attributes) } }
+      : record;
+    for (const key of keys) byIdentity.set(key, merged);
+    if (existing) {
+      for (const [alias, value] of byIdentity) if (value === existing) byIdentity.set(alias, merged);
+    }
+  }
+  return [...new Set(byIdentity.values()), ...withoutIdentity];
 }
 
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
