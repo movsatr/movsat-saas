@@ -100,7 +100,7 @@ function softruckPlate(record: SoftruckRecord): string {
 }
 
 function softruckId(record: SoftruckRecord): string {
-  return firstText(record.id, record.uuid, record.vehicle_id, record.device_id);
+  return firstText(record.id, record.uuid, record.vehicle_id);
 }
 
 function isSoftruckActive(record: SoftruckRecord): boolean {
@@ -251,17 +251,22 @@ export function Associados() {
       // fazia perder dispositivos e usuários ligados ao mesmo veículo.
       const fetchAllAssociations = async (resource: string, vehicleId: string) => {
         const all: SoftruckRecord[] = [];
+        const pageSignatures = new Set<string>();
         let page = 1;
-        let expectedTotal: number | null = null;
         while (page <= 1000) {
           const response = await fetchResource(resource, page, vehicleId, 100);
-          if (expectedTotal === null) expectedTotal = totalFrom(response);
           const rows = rowsFrom(response);
           if (!rows.length) break;
+          const signature = rows.map((row) => firstText(row.id, row.uuid, row.device_id, row.user_id)).filter(Boolean).join('|');
+          if (signature && pageSignatures.has(signature)) {
+            throw new Error('A Softruck repetiu uma página de associações (' + resource + ') para o veículo ' + vehicleId + '. Consulta interrompida para evitar vínculos incompletos.');
+          }
+          if (signature) pageSignatures.add(signature);
           all.push(...rows);
-          if (expectedTotal !== null ? all.length >= expectedTotal : rows.length < 100) break;
+          if (rows.length < 100) break;
           page += 1;
         }
+        if (page > 1000) throw new Error('A consulta de associações (' + resource + ') ultrapassou o limite de segurança de 1.000 páginas.');
         return all;
       };
 
@@ -350,8 +355,8 @@ export function Associados() {
         { data: existingVehicles, error: vehiclesError },
       ] = await Promise.all([
         supabase.from('associados').select('id, nome, cpf_cnpj, email'),
-        supabase.from('rastreadores').select('id, imei'),
-        supabase.from('veiculos').select('id, placa, id_externo'),
+        supabase.from('rastreadores').select('id, imei, modelo'),
+        supabase.from('veiculos').select('id, placa, id_externo, modelo, ano, status'),
       ]);
       if (associatesError) throw associatesError;
       if (trackersError) throw trackersError;
@@ -438,16 +443,19 @@ export function Associados() {
           const imeiKey = normalizeIdentity(imei);
           if (!imeiKey) continue;
           const trackerModel = firstText(deviceAttrs.name, deviceAttrs.model, nestedDevice.name, nestedDevice.model, nestedDevice.code);
+          const trackerMatches = trackerCache.filter((item) => normalizeIdentity(item.imei) === imeiKey);
+          if (trackerMatches.length > 1) throw new Error('Mais de um rastreador possui o mesmo IMEI normalizado: ' + imei);
+          const existingTracker = trackerMatches[0];
           const trackerPayload: Record<string, unknown> = {
-            imei, modelo: trackerModel || 'Não informado', veiculo_placa: plate || null,
+            imei,
+            modelo: trackerModel || existingTracker?.modelo || 'Não informado',
+            veiculo_placa: plate || null,
             veiculo_modelo: [brand, model].filter(Boolean).join(' ') || null,
             veiculo_cor: color || null, ...(associadoId ? { associado_id: associadoId } : {}),
           };
-          const trackerMatches = trackerCache.filter((item) => normalizeIdentity(item.imei) === imeiKey);
-          if (trackerMatches.length > 1) throw new Error('Mais de um rastreador possui o mesmo IMEI normalizado: ' + imei);
           let currentTrackerId: string;
-          if (trackerMatches.length === 1) {
-            currentTrackerId = trackerMatches[0].id;
+          if (existingTracker) {
+            currentTrackerId = existingTracker.id;
             const { error } = await supabase.from('rastreadores').update(trackerPayload).eq('id', currentTrackerId);
             if (error) throw error;
           } else {
@@ -470,16 +478,17 @@ export function Associados() {
           if (vehicleMatches.length > 1) throw new Error('Mais de um veículo existente corresponde à placa/ID Softruck: ' + plate);
           const normalizedYear = Number(yearText);
           const validYear = Number.isInteger(normalizedYear) && normalizedYear >= 1900 && normalizedYear <= 2100;
+          const existingVehicle = vehicleMatches[0];
           const vehiclePayload: Record<string, unknown> = {
             placa: plate,
-            modelo: [brand, model].filter(Boolean).join(' ') || 'Não informado',
-            ano: validYear ? normalizedYear : null,
+            modelo: [brand, model].filter(Boolean).join(' ') || existingVehicle?.modelo || 'Não informado',
+            ano: validYear ? normalizedYear : (existingVehicle?.ano ?? null),
+            status: 'ativo',
             ...(externalVehicleId ? { id_externo: externalVehicleId } : {}),
             ...(associadoId ? { associado_id: associadoId } : {}),
             ...(rastreadorId ? { rastreador_id: rastreadorId } : {}),
           };
-          if (vehicleMatches.length === 1) {
-            const existingVehicle = vehicleMatches[0];
+          if (existingVehicle) {
             const { error } = await supabase.from('veiculos').update(vehiclePayload).eq('id', existingVehicle.id);
             if (error) throw error;
             Object.assign(existingVehicle, vehiclePayload);
