@@ -168,7 +168,7 @@ Deno.serve(async (req: Request) => {
       query.set("filters[date][lte]", end.replaceAll("-", ""));
     }
 
-    if (resource === "vehicles") query.set("count", "true");
+    if (resource === "vehicles" || resource === "devices" || resource === "users") query.set("count", "true");
 
     const upstreamUrl = new URL(softruckBaseUrl + pathBuilder(id));
     for (const [key, value] of query) upstreamUrl.searchParams.set(key, value);
