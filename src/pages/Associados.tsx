@@ -148,6 +148,7 @@ export function Associados() {
   const [deleteTarget, setDeleteTarget] = useState<Associado | null>(null);
   const [form, setForm] = useState<Partial<Associado>>({});
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
+  const [softruckInactiveVehicles, setSoftruckInactiveVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckInactiveCount, setSoftruckInactiveCount] = useState(0);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
@@ -323,6 +324,7 @@ export function Associados() {
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a frota: ' + cacheError.message);
       setSoftruckVehicles(activeVehicles);
+      setSoftruckInactiveVehicles(vehicles.filter((vehicle) => !isSoftruckActive(vehicle)));
       setSoftruckInactiveCount(inactiveCount);
       setSoftruckLoaded(true);
       toast.success('Softruck: ' + activeVehicles.length + ' veículos ativos e ' + inactiveCount + ' desativados preservados no histórico, após remover IDs repetidos.');
@@ -338,12 +340,13 @@ export function Associados() {
 
   const importSoftruckData = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
-    if (!softruckVehicles.length) return;
+    if (!softruckVehicles.length && !softruckInactiveVehicles.length) return;
     setSoftruckLoading(true);
     let associatesCreated = 0;
     let associatesSkippedAmbiguous = 0;
     let trackersCreated = 0;
     let vehiclesCreated = 0;
+    let vehiclesDeactivated = 0;
     let linksUpdated = 0;
     let skipped = 0;
     try {
@@ -365,6 +368,26 @@ export function Associados() {
       const associateCache = existingAssociates ?? [];
       const trackerCache = existingTrackers ?? [];
       const vehicleCache = existingVehicles ?? [];
+
+      // Desativar somente registros já existentes que correspondam a veículos
+      // explicitamente desativados na Softruck. Nunca criar registros históricos.
+      for (const inactiveSource of softruckInactiveVehicles) {
+        const externalId = softruckId(inactiveSource);
+        const inactivePlate = softruckPlate(inactiveSource);
+        const matches = externalId
+          ? vehicleCache.filter((item) => String(item.id_externo ?? '') === externalId)
+          : vehicleCache.filter((item) => normalizeIdentity(item.placa) === normalizeIdentity(inactivePlate));
+        if (matches.length > 1) {
+          throw new Error('Mais de um veículo do MovSat corresponde ao registro desativado da Softruck: ' + (inactivePlate || externalId));
+        }
+        const existingVehicle = matches[0];
+        if (existingVehicle && existingVehicle.status !== 'inativo') {
+          const { error } = await supabase.from('veiculos').update({ status: 'inativo' }).eq('id', existingVehicle.id);
+          if (error) throw error;
+          existingVehicle.status = 'inativo';
+          vehiclesDeactivated += 1;
+        }
+      }
 
       for (const sourceVehicle of softruckVehicles) {
         const attrs = asRecord(sourceVehicle.attributes);
@@ -504,7 +527,7 @@ export function Associados() {
           skipped += 1;
         }
       }
-      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + associatesSkippedAmbiguous + ' associados sem identificação única não foram vinculados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
+      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos, ' + vehiclesDeactivated + ' veículos desativados e ' + linksUpdated + ' vínculos atualizados. ' + associatesSkippedAmbiguous + ' associados sem identificação única não foram vinculados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao aproveitar os dados da Softruck.';
@@ -530,6 +553,7 @@ export function Associados() {
         ? uniqueSoftruckVehicles(snapshot.activeVehicles.map(asRecord)).filter(isSoftruckActive)
         : cachedVehicles.filter(isSoftruckActive);
       setSoftruckVehicles(activeVehicles);
+      setSoftruckInactiveVehicles(cachedVehicles.filter((vehicle) => !isSoftruckActive(vehicle)));
       setSoftruckInactiveCount(cachedVehicles.length - activeVehicles.length);
       setSoftruckLoaded(true);
     })();
