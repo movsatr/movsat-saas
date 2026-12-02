@@ -121,10 +121,6 @@ function softruckActiveState(record: SoftruckRecord): boolean | null {
   return null;
 }
 
-function isSoftruckActive(record: SoftruckRecord): boolean {
-  return softruckActiveState(record) === true;
-}
-
 function softruckRecordKey(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id);
 }
