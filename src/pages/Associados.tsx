@@ -355,7 +355,7 @@ export function Associados() {
         { data: existingVehicles, error: vehiclesError },
       ] = await Promise.all([
         supabase.from('associados').select('id, nome, cpf_cnpj, email'),
-        supabase.from('rastreadores').select('id, imei, modelo'),
+        supabase.from('rastreadores').select('id, imei, modelo, veiculo_placa, veiculo_modelo, veiculo_cor'),
         supabase.from('veiculos').select('id, placa, id_externo, modelo, ano, status'),
       ]);
       if (associatesError) throw associatesError;
@@ -449,9 +449,10 @@ export function Associados() {
           const trackerPayload: Record<string, unknown> = {
             imei,
             modelo: trackerModel || existingTracker?.modelo || 'Não informado',
-            veiculo_placa: plate || null,
-            veiculo_modelo: [brand, model].filter(Boolean).join(' ') || null,
-            veiculo_cor: color || null, ...(associadoId ? { associado_id: associadoId } : {}),
+            veiculo_placa: plate || existingTracker?.veiculo_placa || null,
+            veiculo_modelo: [brand, model].filter(Boolean).join(' ') || existingTracker?.veiculo_modelo || null,
+            veiculo_cor: color || existingTracker?.veiculo_cor || null,
+            ...(associadoId ? { associado_id: associadoId } : {}),
           };
           let currentTrackerId: string;
           if (existingTracker) {
