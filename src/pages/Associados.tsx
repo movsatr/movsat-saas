@@ -459,14 +459,6 @@ export function Associados() {
   const importSoftruckData = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
     if (!softruckVehicles.length && !softruckInactiveVehicles.length) return;
-    if (softruckUnknownCount > 0) {
-      toast.error('Importação bloqueada: existem veículos sem status confirmado na Softruck.');
-      return;
-    }
-    if (softruckDuplicatePlates.length > 0) {
-      toast.error('Importação bloqueada: existem placas associadas a IDs diferentes. Resolva as placas duplicadas antes de importar.');
-      return;
-    }
     setSoftruckLoading(true);
     let associatesCreated = 0;
     let associatesSkippedAmbiguous = 0;
@@ -475,6 +467,7 @@ export function Associados() {
     let vehiclesDeactivated = 0;
     let linksUpdated = 0;
     let skipped = 0;
+    let skippedAmbiguousPlates = 0;
     try {
       // Carrega os cadastros existentes uma única vez. As comparações normalizadas
       // evitam duplicidade por máscara de CPF, caixa do e-mail ou formatação da placa/IMEI.
@@ -523,6 +516,10 @@ export function Associados() {
         const attrs = asRecord(sourceVehicle.attributes);
         const plate = softruckPlate(sourceVehicle);
         const plateKey = normalizeIdentity(plate);
+        if (plateKey && softruckDuplicatePlates.includes(plateKey)) {
+          skippedAmbiguousPlates += 1;
+          continue;
+        }
         const externalVehicleId = softruckId(sourceVehicle);
         const model = firstText(attrs.model_name, attrs.model, attrs.vehicle_model, sourceVehicle.model_name, sourceVehicle.model, sourceVehicle.vehicle_model, attrs.name);
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
@@ -646,11 +643,7 @@ export function Associados() {
           const normalizedYear = Number(yearText);
           const validYear = Number.isInteger(normalizedYear) && normalizedYear >= 1900 && normalizedYear <= 2100;
           const existingVehicle = vehicleMatches[0];
-          const resolvedYear = validYear ? normalizedYear : existingVehicle?.ano;
-          if (!resolvedYear) {
-            skipped += 1;
-            continue;
-          }
+          const resolvedYear = validYear ? normalizedYear : (existingVehicle?.ano ?? null);
           const vehiclePayload: Record<string, unknown> = {
             placa: plate,
             modelo: [brand, model].filter(Boolean).join(' ') || existingVehicle?.modelo || 'Não informado',
@@ -697,7 +690,7 @@ export function Associados() {
           skipped += 1;
         }
       }
-      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos, ' + vehiclesDeactivated + ' veículos desativados e ' + linksUpdated + ' vínculos atualizados. ' + associatesSkippedAmbiguous + ' associados sem identificação única não foram vinculados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
+      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos, ' + vehiclesDeactivated + ' veículos desativados e ' + linksUpdated + ' vínculos atualizados. ' + associatesSkippedAmbiguous + ' associados ambíguos não foram vinculados. ' + skippedAmbiguousPlates + ' veículos com placa ambígua foram ignorados. ' + skipped + ' veículos sem placa foram ignorados.');
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao aproveitar os dados da Softruck.';
@@ -913,7 +906,7 @@ export function Associados() {
               {(softruckUnknownCount > 0 || softruckDuplicatePlates.length > 0) && (
                 <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                   {softruckUnknownCount > 0 && <p>{softruckUnknownCount} veículos sem status explícito; não serão importados.</p>}
-                  {softruckDuplicatePlates.length > 0 && <p>{softruckDuplicatePlates.length} placas vinculadas a IDs distintos; importação bloqueada para evitar mesclagem indevida.</p>}
+                  {softruckDuplicatePlates.length > 0 && <p>{softruckDuplicatePlates.length} placas vinculadas a IDs distintos; somente esses registros serão ignorados para evitar mesclagem indevida.</p>}
                 </div>
               )}
               <div className="mb-3 flex flex-wrap items-center gap-2">
