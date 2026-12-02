@@ -181,21 +181,16 @@ export function Associados() {
       const token = sessionData.session?.access_token;
       if (sessionError || !token) throw new Error('Sessão inválida. Entre novamente para consultar a Softruck.');
 
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v2-preview';
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
+      let lastSoftruckRequestAt = 0;
       const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
+        const waitMs = Math.max(0, 1300 - (Date.now() - lastSoftruckRequestAt));
+        if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+        lastSoftruckRequestAt = Date.now();
         const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
         if (id) query.set('id', id);
-        if (resource === 'vehicles') {
-          // Reproduz os includes usados pelo próprio painel web da Softruck V5.
-          query.set('count', 'true');
-          query.set('attributes', '*');
-          query.set('includes[last_gps]', '*');
-          query.set('includes[enterprise]', 'name,cnpj');
-          query.set('includes[devices]', 'name,imei,code');
-          query.set('includes[tags]', '*');
-          query.set('sort[plate]', '1');
-        }
+        // A API pública V2 recebe page e limit diretamente; o total vem de count=true na Edge Function.
         const response = await fetch(baseUrl + '?' + query.toString(), {
           headers,
           signal: AbortSignal.timeout(45000),
@@ -211,9 +206,8 @@ export function Associados() {
         return payload.data;
       };
 
-      // Busca paginada de toda a frota retornada pela API Softruck V5.
-      // Usa exatamente a consulta V5 validada no navegador: count=true, page=1, limit=20.
-      const pageSize = 20;
+      // Consulta oficial da API pública V2: paginação iniciando em 1 e até 100 registros.
+      const pageSize = 100;
       const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
       const reportedTotal = totalFrom(firstResponse);
       const vehicles = [...rowsFrom(firstResponse)];
@@ -245,9 +239,8 @@ export function Associados() {
       if (reportedTotal !== null && vehicleKeys.size !== reportedTotal) {
         throw new Error('Frota incompleta da Softruck: ' + vehicleKeys.size + ' veículos únicos recebidos de ' + reportedTotal + ' informados pela API.');
       }
-      // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
-      // Limita a concorrência para não disparar centenas de requisições simultâneas.
-      const associationBatchSize = 5;
+      // A API pública V2 limita a 50 requisições/minuto. Espaça todas as chamadas para ficar abaixo do limite.
+      const associationBatchSize = 1;
       for (let start = 0; start < vehicles.length; start += associationBatchSize) {
         const batch = vehicles.slice(start, start + associationBatchSize);
         await Promise.all(batch.map(async (vehicle) => {
