@@ -130,7 +130,8 @@ function softruckRecordKey(record: SoftruckRecord): string {
 }
 
 function softruckRelationId(record: SoftruckRecord, kind: 'user' | 'device'): string {
-  return firstText(record.id, record.uuid, kind === 'user' ? record.user_id : record.device_id);
+  const relationId = kind === 'user' ? record.user_id : record.device_id;
+  return firstText(relationId, record.id, record.uuid);
 }
 
 function uniqueSoftruckVehicles(records: SoftruckRecord[]): SoftruckRecord[] {
