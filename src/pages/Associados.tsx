@@ -103,23 +103,77 @@ function softruckId(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id);
 }
 
-function isSoftruckActive(record: SoftruckRecord): boolean {
+function softruckActiveState(record: SoftruckRecord): boolean | null {
   const attributes = asRecord(record.attributes);
-  return !firstText(attributes.deactivated_at, record.deactivated_at);
+  for (const key of ['deactivated_at', 'disabled_at', 'deleted_at']) {
+    if (Object.prototype.hasOwnProperty.call(attributes, key)) return attributes[key] == null || attributes[key] === '';
+    if (Object.prototype.hasOwnProperty.call(record, key)) return record[key] == null || record[key] === '';
+  }
+  for (const key of ['active', 'enabled', 'is_active']) {
+    const value = attributes[key] ?? record[key];
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number' && (value === 0 || value === 1)) return value === 1;
+    if (typeof value === 'string' && /^(true|false|1|0)$/i.test(value.trim())) return /^(true|1)$/i.test(value.trim());
+  }
+  const status = firstText(attributes.status, record.status).toLowerCase();
+  if (['active', 'ativo', 'enabled', 'habilitado'].includes(status)) return true;
+  if (['inactive', 'inativo', 'disabled', 'desativado', 'deleted', 'excluido'].includes(status)) return false;
+  return null;
+}
+
+function isSoftruckActive(record: SoftruckRecord): boolean {
+  return softruckActiveState(record) === true;
+}
+
+function softruckRecordKey(record: SoftruckRecord): string {
+  return firstText(record.id, record.uuid, record.vehicle_id);
 }
 
 function uniqueSoftruckVehicles(records: SoftruckRecord[]): SoftruckRecord[] {
-  const seenIds = new Set<string>();
-  const unique: SoftruckRecord[] = [];
-  for (const vehicle of records) {
-    const externalId = softruckId(vehicle);
-    if (externalId) {
-      if (seenIds.has(externalId)) continue;
-      seenIds.add(externalId);
+  const byIdentity = new Map<string, SoftruckRecord>();
+  const withoutIdentity: SoftruckRecord[] = [];
+  for (const record of records) {
+    const keys = [record.id, record.uuid, record.vehicle_id].map((value) => firstText(value)).filter(Boolean);
+    const existingKey = keys.map((key) => byIdentity.has(key) ? key : '').find(Boolean);
+    if (!keys.length) { withoutIdentity.push(record); continue; }
+    const key = existingKey || keys[0];
+    const existing = byIdentity.get(key);
+    if (!existing) {
+      byIdentity.set(key, record);
+      for (const alias of keys) byIdentity.set(alias, record);
+      continue;
     }
-    unique.push(vehicle);
+    // Mescla a cópia mais completa sem perder relações já obtidas em outra página.
+    const merged = { ...existing, ...record, attributes: { ...asRecord(existing.attributes), ...asRecord(record.attributes) },
+      relationships: { ...asRecord(existing.relationships), ...asRecord(record.relationships) } };
+    for (const alias of keys) byIdentity.set(alias, merged);
+    for (const [alias, value] of byIdentity) if (value === existing) byIdentity.set(alias, merged);
   }
-  return unique;
+  return [...new Set(byIdentity.values()), ...withoutIdentity];
+}
+
+function duplicatePlateKeys(records: SoftruckRecord[]): Set<string> {
+  const byPlate = new Map<string, Set<string>>();
+  for (const record of records) {
+    const plate = softruckPlate(record);
+    const id = softruckRecordKey(record);
+    if (!plate || !id) continue;
+    const ids = byPlate.get(plate) ?? new Set<string>();
+    ids.add(id);
+    byPlate.set(plate, ids);
+  }
+  return new Set([...byPlate.entries()].filter(([, ids]) => ids.size > 1).map(([plate]) => plate));
+}
+
+function uniqueResourceRecords(records: SoftruckRecord[]): SoftruckRecord[] {
+  const seen = new Set<string>();
+  return records.filter((record) => {
+    const key = softruckRecordKey(record);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function softruckLabel(record: SoftruckRecord, fields: string[]): string {
@@ -150,6 +204,12 @@ export function Associados() {
   const [softruckVehicles, setSoftruckVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckInactiveVehicles, setSoftruckInactiveVehicles] = useState<SoftruckRecord[]>([]);
   const [softruckInactiveCount, setSoftruckInactiveCount] = useState(0);
+  const [softruckUnknownCount, setSoftruckUnknownCount] = useState(0);
+  const [softruckDeviceTotal, setSoftruckDeviceTotal] = useState<number | null>(null);
+  const [softruckDeviceActive, setSoftruckDeviceActive] = useState<number | null>(null);
+  const [softruckUserTotal, setSoftruckUserTotal] = useState<number | null>(null);
+  const [softruckUserActive, setSoftruckUserActive] = useState<number | null>(null);
+  const [softruckDuplicatePlates, setSoftruckDuplicatePlates] = useState<string[]>([]);
   const [softruckLoading, setSoftruckLoading] = useState(false);
   const [softruckLoaded, setSoftruckLoaded] = useState(false);
   const [softruckError, setSoftruckError] = useState<string | null>(null);
@@ -248,8 +308,28 @@ export function Associados() {
         }
         return payload.data;
       };
-      // As associações também são paginadas; buscar somente a primeira página
-      // fazia perder dispositivos e usuários ligados ao mesmo veículo.
+      const fetchAllResource = async (resource: string) => {
+        const all: SoftruckRecord[] = [];
+        const signatures = new Set<string>();
+        let reported: number | null = null;
+        let page = 1;
+        while (page <= 1000) {
+          const response = await fetchResource(resource, page, undefined, 100);
+          if (page === 1) reported = totalFrom(response);
+          const rows = rowsFrom(response);
+          if (!rows.length) break;
+          const signature = rows.map(softruckRecordKey).filter(Boolean).join('|');
+          if (signature && signatures.has(signature)) throw new Error('A Softruck repetiu uma página de ' + resource + '. Consulta interrompida para evitar totais incorretos.');
+          if (signature) signatures.add(signature);
+          all.push(...rows);
+          if (rows.length < 100) break;
+          page += 1;
+        }
+        if (page > 1000) throw new Error('A consulta de ' + resource + ' ultrapassou o limite de segurança.');
+        return { records: uniqueResourceRecords(all), rawCount: all.length, reportedTotal: reported };
+      };
+
+      // As associações por veículo continuam paginadas para preservar todos os vínculos.
       const fetchAllAssociations = async (resource: string, vehicleId: string) => {
         const all: SoftruckRecord[] = [];
         const pageSignatures = new Set<string>();
@@ -297,8 +377,24 @@ export function Associados() {
         page += 1;
       }
       const vehicles = uniqueSoftruckVehicles(rawVehicles);
-      const activeVehicles = vehicles.filter(isSoftruckActive);
-      const inactiveCount = vehicles.length - activeVehicles.length;
+      const activeVehicles = vehicles.filter((vehicle) => softruckActiveState(vehicle) === true);
+      const inactiveVehicles = vehicles.filter((vehicle) => softruckActiveState(vehicle) === false);
+      const unknownVehicles = vehicles.filter((vehicle) => softruckActiveState(vehicle) === null);
+      const inactiveCount = inactiveVehicles.length;
+      const repeatedPlates = duplicatePlateKeys(activeVehicles);
+      // Consulta também os cadastros gerais: o painel da Softruck contabiliza
+      // dispositivos e usuários independentemente dos vínculos por veículo.
+      const [deviceResult, userResult] = await Promise.all([
+        fetchAllResource('devices'),
+        fetchAllResource('users'),
+      ]);
+      const activeDeviceCount = deviceResult.records.filter((record) => softruckActiveState(record) === true).length;
+      const activeUserCount = userResult.records.filter((record) => softruckActiveState(record) === true).length;
+      const deviceUnknownCount = deviceResult.records.filter((record) => softruckActiveState(record) === null).length;
+      const userUnknownCount = userResult.records.filter((record) => softruckActiveState(record) === null).length;
+      if (deviceUnknownCount || userUnknownCount) {
+        throw new Error('A Softruck retornou registros sem indicador de status em dispositivos (' + deviceUnknownCount + ') ou usuários (' + userUnknownCount + '). Totais ativos não serão presumidos.');
+      }
       // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
       // Limita a concorrência para não disparar centenas de requisições simultâneas.
       const associationBatchSize = 5;
@@ -317,17 +413,35 @@ export function Associados() {
       }
 
       const totalCount = vehicles.length;
-      // Preserva desativados no cache, mas disponibiliza somente ativos para importação.
-      const snapshot = { vehicles, activeVehicles, count: totalCount, reportedTotal, activeCount: activeVehicles.length, inactiveCount, rawCount: rawVehicles.length };
+      // Preserva a resposta bruta e todos os estados; somente registros explicitamente ativos
+      // ficam disponíveis para importação. IDs repetidos são consolidados; placas ambíguas são sinalizadas.
+      const snapshot = {
+        vehicles, activeVehicles, inactiveVehicles, unknownVehicles,
+        count: totalCount, reportedTotal, activeCount: activeVehicles.length, inactiveCount,
+        unknownCount: unknownVehicles.length, rawCount: rawVehicles.length,
+        devices: deviceResult.records, devicesReportedTotal: deviceResult.reportedTotal,
+        devicesRawCount: deviceResult.rawCount, devicesCount: deviceResult.records.length,
+        devicesActiveCount: activeDeviceCount,
+        users: userResult.records, usersReportedTotal: userResult.reportedTotal,
+        usersRawCount: userResult.rawCount, usersCount: userResult.records.length,
+        usersActiveCount: activeUserCount,
+        duplicatePlates: [...repeatedPlates],
+      };
       const { error: cacheError } = await supabase.from('softruck_fleet_cache').upsert({
         cache_key: 'full_fleet', payload: snapshot, updated_at: new Date().toISOString(),
       }, { onConflict: 'cache_key' });
       if (cacheError) throw new Error('Consulta feita, mas falhou ao salvar a frota: ' + cacheError.message);
       setSoftruckVehicles(activeVehicles);
-      setSoftruckInactiveVehicles(vehicles.filter((vehicle) => !isSoftruckActive(vehicle)));
+      setSoftruckInactiveVehicles(inactiveVehicles);
       setSoftruckInactiveCount(inactiveCount);
+      setSoftruckUnknownCount(unknownVehicles.length);
+      setSoftruckDeviceTotal(deviceResult.reportedTotal ?? deviceResult.records.length);
+      setSoftruckDeviceActive(activeDeviceCount);
+      setSoftruckUserTotal(userResult.reportedTotal ?? userResult.records.length);
+      setSoftruckUserActive(activeUserCount);
+      setSoftruckDuplicatePlates([...repeatedPlates]);
       setSoftruckLoaded(true);
-      toast.success('Softruck: ' + activeVehicles.length + ' veículos ativos e ' + inactiveCount + ' desativados preservados no histórico, após remover IDs repetidos.');
+      toast.success('Softruck consultada: ' + activeVehicles.length + ' veículos ativos, ' + activeDeviceCount + ' dispositivos ativos e ' + activeUserCount + ' usuários ativos.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar a Softruck.';
       setSoftruckError(message);
@@ -341,6 +455,14 @@ export function Associados() {
   const importSoftruckData = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
     if (!softruckVehicles.length && !softruckInactiveVehicles.length) return;
+    if (softruckUnknownCount > 0) {
+      toast.error('Importação bloqueada: existem veículos sem status confirmado na Softruck.');
+      return;
+    }
+    if (softruckDuplicatePlates.length > 0) {
+      toast.error('Importação bloqueada: existem placas associadas a IDs diferentes. Resolva as placas duplicadas antes de importar.');
+      return;
+    }
     setSoftruckLoading(true);
     let associatesCreated = 0;
     let associatesSkippedAmbiguous = 0;
@@ -553,12 +675,19 @@ export function Associados() {
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
       const cachedVehicles = uniqueSoftruckVehicles((Array.isArray(snapshot.vehicles) ? snapshot.vehicles : []).map(asRecord));
-      const activeVehicles = Array.isArray(snapshot.activeVehicles)
-        ? uniqueSoftruckVehicles(snapshot.activeVehicles.map(asRecord)).filter(isSoftruckActive)
-        : cachedVehicles.filter(isSoftruckActive);
+      const activeVehicles = cachedVehicles.filter((vehicle) => softruckActiveState(vehicle) === true);
+      const inactiveVehicles = cachedVehicles.filter((vehicle) => softruckActiveState(vehicle) === false);
+      const unknownVehicles = cachedVehicles.filter((vehicle) => softruckActiveState(vehicle) === null);
+      const duplicatePlates = duplicatePlateKeys(activeVehicles);
       setSoftruckVehicles(activeVehicles);
-      setSoftruckInactiveVehicles(cachedVehicles.filter((vehicle) => !isSoftruckActive(vehicle)));
-      setSoftruckInactiveCount(cachedVehicles.length - activeVehicles.length);
+      setSoftruckInactiveVehicles(inactiveVehicles);
+      setSoftruckInactiveCount(inactiveVehicles.length);
+      setSoftruckUnknownCount(unknownVehicles.length);
+      setSoftruckDeviceTotal(typeof snapshot.devicesReportedTotal === 'number' ? snapshot.devicesReportedTotal : typeof snapshot.devicesCount === 'number' ? snapshot.devicesCount : null);
+      setSoftruckDeviceActive(typeof snapshot.devicesActiveCount === 'number' ? snapshot.devicesActiveCount : null);
+      setSoftruckUserTotal(typeof snapshot.usersReportedTotal === 'number' ? snapshot.usersReportedTotal : typeof snapshot.usersCount === 'number' ? snapshot.usersCount : null);
+      setSoftruckUserActive(typeof snapshot.usersActiveCount === 'number' ? snapshot.usersActiveCount : null);
+      setSoftruckDuplicatePlates([...duplicatePlates]);
       setSoftruckLoaded(true);
     })();
     return () => { active = false; };
@@ -722,13 +851,27 @@ export function Associados() {
           {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando todas as páginas da frota Softruck…</p>}
           {softruckLoaded && (
             <>
-              <div className="mb-4 grid grid-cols-1 gap-3">
+              <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos ativos disponíveis para importação</p>
+                  <p className="text-xs text-slate-500">Veículos ativos confirmados</p>
                   <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
-                  <p className="mt-1 text-xs text-slate-500">{softruckInactiveCount.toLocaleString('pt-BR')} desativados preservados apenas no histórico. IDs repetidos são contabilizados uma única vez.</p>
+                  <p className="mt-1 text-xs text-slate-500">{softruckInactiveCount.toLocaleString('pt-BR')} desativados; {softruckUnknownCount.toLocaleString('pt-BR')} sem status confirmado.</p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Dispositivos ativos / total</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckDeviceActive == null ? '—' : softruckDeviceActive.toLocaleString('pt-BR')} / {softruckDeviceTotal == null ? '—' : softruckDeviceTotal.toLocaleString('pt-BR')}</p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Usuários ativos / total</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckUserActive == null ? '—' : softruckUserActive.toLocaleString('pt-BR')} / {softruckUserTotal == null ? '—' : softruckUserTotal.toLocaleString('pt-BR')}</p>
                 </div>
               </div>
+              {(softruckUnknownCount > 0 || softruckDuplicatePlates.length > 0) && (
+                <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  {softruckUnknownCount > 0 && <p>{softruckUnknownCount} veículos sem status explícito; não serão importados.</p>}
+                  {softruckDuplicatePlates.length > 0 && <p>{softruckDuplicatePlates.length} placas vinculadas a IDs distintos; importação bloqueada para evitar mesclagem indevida.</p>}
+                </div>
+              )}
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
                 <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
