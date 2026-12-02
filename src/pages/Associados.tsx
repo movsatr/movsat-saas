@@ -692,11 +692,6 @@ export function Associados() {
               associado_id: null, rastreador_id: link.rastreadorId, is_active: true, source_payload: link.source,
             })),
           ];
-          const { error: deactivateLinksError } = await supabase
-            .from('softruck_vehicle_links')
-            .update({ is_active: false })
-            .eq('vehicle_id', localVehicleId);
-          if (deactivateLinksError) throw new Error('Falha ao atualizar histórico de vínculos Softruck: ' + deactivateLinksError.message);
           if (associationLinks.length) {
             const { error } = await supabase.from('softruck_vehicle_links').upsert(associationLinks, {
               onConflict: 'vehicle_id,association_type,external_id',
