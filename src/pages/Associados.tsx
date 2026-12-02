@@ -542,7 +542,8 @@ export function Associados() {
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
         const color = firstText(attrs.color, sourceVehicle.color);
-        const userRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']).filter((row) => {
+        const sourceUserRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
+        const userRows = sourceUserRows.filter((row) => {
           const nested = relationRows(row, ['user', 'owner', 'person', 'customer'])[0] ?? row;
           const id = softruckRelationId(nested, 'user') || softruckRelationId(row, 'user');
           return id ? softruckActiveUserIds.has(id) : softruckActiveState(nested) === true;
@@ -551,9 +552,13 @@ export function Associados() {
         let associadoId: string | null = null;
         // Um veículo pode ter vários usuários. Importa todos e mantém o primeiro
         // vínculo válido no campo principal do veículo (a tabela atual aceita um associado).
-        const usersToImport = userRows.length ? userRows : [{
-          name: firstText(attrs.user_names, sourceVehicle.user_names, sourceVehicle.user_name, sourceVehicle.owner_name),
-        }];
+        const usersToImport = userRows.length
+          ? userRows
+          : sourceUserRows.length
+            ? []
+            : [{
+                name: firstText(attrs.user_names, sourceVehicle.user_names, sourceVehicle.user_name, sourceVehicle.owner_name),
+              }];
         for (const userRow of usersToImport) {
           const nestedUser = relationRows(userRow, ['user', 'owner', 'person', 'customer'])[0] ?? userRow;
           const userAttrs = asRecord(nestedUser.attributes);
@@ -609,16 +614,21 @@ export function Associados() {
           if (!associadoId && currentAssociateId) associadoId = currentAssociateId;
         }
 
-        const deviceRows = relationRows(sourceVehicle, ['__devices', 'devices', 'device']).filter((row) => {
+        const sourceDeviceRows = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
+        const deviceRows = sourceDeviceRows.filter((row) => {
           const nested = relationRows(row, ['device', 'tracker'])[0] ?? row;
           const id = softruckRelationId(nested, 'device') || softruckRelationId(row, 'device');
           return id ? softruckActiveDeviceIds.has(id) : softruckActiveState(nested) === true;
         });
         const deviceLinks: Array<{ externalId: string; rastreadorId: string | null; source: SoftruckRecord }> = [];
         let rastreadorId: string | null = null;
-        const devicesToImport = deviceRows.length ? deviceRows : [{
-          imei: firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier),
-        }];
+        const devicesToImport = deviceRows.length
+          ? deviceRows
+          : sourceDeviceRows.length
+            ? []
+            : [{
+                imei: firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier),
+              }];
         for (const deviceRow of devicesToImport) {
           const nestedDevice = relationRows(deviceRow, ['device', 'tracker'])[0] ?? deviceRow;
           const deviceAttrs = asRecord(nestedDevice.attributes);
