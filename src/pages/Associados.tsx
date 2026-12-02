@@ -232,10 +232,12 @@ export function Associados() {
         const records = [...rowsFrom(first)];
         const keys = new Set(records.map((record) => firstText(record.id, record.uuid)).filter(Boolean));
         let currentPage = 2;
-        while (currentPage <= 1000 && (total !== null ? keys.size < total : records.length % pageSize === 0)) {
+        let lastPageSize = records.length;
+        while (currentPage <= 1000 && (total !== null ? keys.size < total : lastPageSize === pageSize)) {
           const response = await fetchResource(resource, currentPage, undefined, pageSize);
           const rows = rowsFrom(response);
           if (!rows.length) break;
+          lastPageSize = rows.length;
           for (const row of rows) {
             const key = firstText(row.id, row.uuid);
             if (!key || keys.has(key)) continue;
@@ -284,8 +286,12 @@ export function Associados() {
       // Resolve os IDs devolvidos pelas associações usando as listagens completas de dispositivos e usuários.
       const allDevices = await fetchAllResource('devices');
       const allUsers = await fetchAllResource('users');
-      const devicesById = new Map(allDevices.map((device) => [firstText(device.id, device.uuid), device]).filter(([id]) => Boolean(id)));
-      const usersById = new Map(allUsers.map((user) => [firstText(user.id, user.uuid), user]).filter(([id]) => Boolean(id)));
+      const devicesById = new Map<string, SoftruckRecord>(
+        allDevices.map((device): [string, SoftruckRecord] => [firstText(device.id, device.uuid), device]).filter(([id]) => Boolean(id)),
+      );
+      const usersById = new Map<string, SoftruckRecord>(
+        allUsers.map((user): [string, SoftruckRecord] => [firstText(user.id, user.uuid), user]).filter(([id]) => Boolean(id)),
+      );
 
       // A API pública V2 limita a 50 requisições/minuto. Cada chamada é serializada com intervalo mínimo de 1,3 s.
       for (const vehicle of vehicles) {
