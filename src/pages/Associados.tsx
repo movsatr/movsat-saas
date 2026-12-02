@@ -129,6 +129,10 @@ function softruckRecordKey(record: SoftruckRecord): string {
   return firstText(record.id, record.uuid, record.vehicle_id);
 }
 
+function softruckRelationId(record: SoftruckRecord, kind: 'user' | 'device'): string {
+  return firstText(record.id, record.uuid, kind === 'user' ? record.user_id : record.device_id);
+}
+
 function uniqueSoftruckVehicles(records: SoftruckRecord[]): SoftruckRecord[] {
   const byIdentity = new Map<string, SoftruckRecord>();
   const withoutIdentity: SoftruckRecord[] = [];
@@ -525,6 +529,7 @@ export function Associados() {
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
         const color = firstText(attrs.color, sourceVehicle.color);
         const userRows = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
+        const userLinks: Array<{ externalId: string; associadoId: string | null; source: SoftruckRecord }> = [];
         let associadoId: string | null = null;
         // Um veículo pode ter vários usuários. Importa todos e mantém o primeiro
         // vínculo válido no campo principal do veículo (a tabela atual aceita um associado).
@@ -538,7 +543,11 @@ export function Associados() {
           const userCpf = firstText(userAttrs.cpf, userAttrs.cnpj, userAttrs.document_number, nestedUser.cpf, nestedUser.cnpj, nestedUser.document_number);
           const userEmail = usableEmail(firstText(userAttrs.email, nestedUser.email));
           const userPhone = firstText(userAttrs.phone1, userAttrs.phone, userAttrs.mobile, nestedUser.phone1, nestedUser.phone, nestedUser.mobile);
-          if (!userName) continue;
+          const externalUserId = softruckRelationId(nestedUser, 'user') || softruckRelationId(userRow, 'user');
+          if (!userName) {
+            if (externalUserId) userLinks.push({ externalId: externalUserId, associadoId: null, source: nestedUser });
+            continue;
+          }
 
           const cpfKey = normalizeDocument(userCpf);
           const emailKey = usableEmail(userEmail);
@@ -553,6 +562,7 @@ export function Associados() {
           }
           if (matches.length > 1) {
             associatesSkippedAmbiguous += 1;
+            if (externalUserId) userLinks.push({ externalId: externalUserId, associadoId: null, source: nestedUser });
             continue;
           }
           let currentAssociateId: string | null = null;
@@ -577,10 +587,12 @@ export function Associados() {
             associateCache.push({ id: currentAssociateId, nome: userName, cpf_cnpj: userCpf || null, email: userEmail || null });
             associatesCreated += 1;
           }
+          if (externalUserId) userLinks.push({ externalId: externalUserId, associadoId: currentAssociateId, source: nestedUser });
           if (!associadoId && currentAssociateId) associadoId = currentAssociateId;
         }
 
         const deviceRows = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
+        const deviceLinks: Array<{ externalId: string; rastreadorId: string | null; source: SoftruckRecord }> = [];
         let rastreadorId: string | null = null;
         const devicesToImport = deviceRows.length ? deviceRows : [{
           imei: firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier),
@@ -589,8 +601,12 @@ export function Associados() {
           const nestedDevice = relationRows(deviceRow, ['device', 'tracker'])[0] ?? deviceRow;
           const deviceAttrs = asRecord(nestedDevice.attributes);
           const imei = firstText(deviceAttrs.imei, deviceAttrs.serial, nestedDevice.imei, nestedDevice.serial, nestedDevice.identifier, nestedDevice.code);
+          const externalDeviceId = softruckRelationId(nestedDevice, 'device') || softruckRelationId(deviceRow, 'device');
           const imeiKey = normalizeIdentity(imei);
-          if (!imeiKey) continue;
+          if (!imeiKey) {
+            if (externalDeviceId) deviceLinks.push({ externalId: externalDeviceId, rastreadorId: null, source: nestedDevice });
+            continue;
+          }
           const trackerModel = firstText(deviceAttrs.name, deviceAttrs.model, nestedDevice.name, nestedDevice.model, nestedDevice.code);
           const trackerMatches = trackerCache.filter((item) => normalizeIdentity(item.imei) === imeiKey);
           if (trackerMatches.length > 1) throw new Error('Mais de um rastreador possui o mesmo IMEI normalizado: ' + imei);
@@ -615,6 +631,7 @@ export function Associados() {
             trackerCache.push({ id: currentTrackerId, imei });
             trackersCreated += 1;
           }
+          if (externalDeviceId) deviceLinks.push({ externalId: externalDeviceId, rastreadorId: currentTrackerId, source: nestedDevice });
           if (!rastreadorId) rastreadorId = currentTrackerId;
         }
 
@@ -629,25 +646,52 @@ export function Associados() {
           const normalizedYear = Number(yearText);
           const validYear = Number.isInteger(normalizedYear) && normalizedYear >= 1900 && normalizedYear <= 2100;
           const existingVehicle = vehicleMatches[0];
+          const resolvedYear = validYear ? normalizedYear : existingVehicle?.ano;
+          if (!resolvedYear) {
+            skipped += 1;
+            continue;
+          }
           const vehiclePayload: Record<string, unknown> = {
             placa: plate,
             modelo: [brand, model].filter(Boolean).join(' ') || existingVehicle?.modelo || 'Não informado',
-            ano: validYear ? normalizedYear : (existingVehicle?.ano ?? null),
+            ano: resolvedYear,
             status: 'ativo',
             ...(externalVehicleId ? { id_externo: externalVehicleId } : {}),
             ...(associadoId ? { associado_id: associadoId } : {}),
             ...(rastreadorId ? { rastreador_id: rastreadorId } : {}),
           };
+          let localVehicleId: string;
           if (existingVehicle) {
-            const { error } = await supabase.from('veiculos').update(vehiclePayload).eq('id', existingVehicle.id);
+            localVehicleId = existingVehicle.id;
+            const { error } = await supabase.from('veiculos').update(vehiclePayload).eq('id', localVehicleId);
             if (error) throw error;
             Object.assign(existingVehicle, vehiclePayload);
             linksUpdated += 1;
           } else {
             const { data: insertedVehicle, error } = await supabase.from('veiculos').insert(vehiclePayload).select('id').single();
             if (error) throw error;
-            vehicleCache.push({ id: insertedVehicle.id, placa: plate, id_externo: externalVehicleId || null });
+            localVehicleId = insertedVehicle.id;
+            vehicleCache.push({ id: localVehicleId, placa: plate, id_externo: externalVehicleId || null, modelo: vehiclePayload.modelo, ano: resolvedYear, status: 'ativo' });
             vehiclesCreated += 1;
+          }
+
+          // Guarda todos os vínculos da Softruck em estrutura N:N; as colunas legadas
+          // continuam recebendo o primeiro vínculo como atalho para telas antigas.
+          const associationLinks = [
+            ...userLinks.map((link) => ({
+              vehicle_id: localVehicleId, association_type: 'user', external_id: link.externalId,
+              associado_id: link.associadoId, rastreador_id: null, is_active: true, source_payload: link.source,
+            })),
+            ...deviceLinks.map((link) => ({
+              vehicle_id: localVehicleId, association_type: 'device', external_id: link.externalId,
+              associado_id: null, rastreador_id: link.rastreadorId, is_active: true, source_payload: link.source,
+            })),
+          ];
+          if (associationLinks.length) {
+            const { error } = await supabase.from('softruck_vehicle_links').upsert(associationLinks, {
+              onConflict: 'vehicle_id,association_type,external_id',
+            });
+            if (error) throw new Error('Falha ao salvar vínculos completos da Softruck: ' + error.message);
           }
         } else {
           skipped += 1;
