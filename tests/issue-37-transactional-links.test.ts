@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const migration = await readFile(
+  new URL('../supabase/migrations/20261204100000_issue_37_transactional_links_and_stock_movements.sql', import.meta.url),
+  'utf8',
+);
+
+test('Issue 37 database migration makes OS tracker transitions atomic', () => {
+  assert.match(migration, /AFTER INSERT OR UPDATE OF status[\s\S]*?ON public\.ordens_servico/);
+  assert.match(migration, /FOR UPDATE/);
+  assert.match(migration, /RAISE EXCEPTION/);
+  assert.match(migration, /NEW\.tipo = 'instalacao'/);
+  assert.match(migration, /ELSE\s+IF v_current_tracker IS DISTINCT FROM NEW\.rastreador_id/);
+});
+
+test('Issue 37 stock movements are auditable and idempotent without automatic OS deductions', () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.estoque_movimentacoes/);
+  assert.match(migration, /chave_idempotencia text NOT NULL UNIQUE/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+  assert.match(migration, /saldo_insuficiente/i);
+  assert.match(migration, /No OS completion automatically consumes stock/);
+});
+
+test('Issue 37 migration preserves task owner/history and validates its OS links', () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.validate_task_business_links/);
+  assert.match(migration, /NEW\.related_customer := v_associado_id/);
+  assert.match(migration, /NEW\.related_tracker := v_rastreador_id/);
+  assert.match(migration, /not rewritten/);
+});
