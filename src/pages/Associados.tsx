@@ -434,8 +434,6 @@ export function Associados() {
                         const vehicleId = softruckId(vehicle);
                         const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
                         const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
-                        const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
-                        const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
                         const linkedDevice = embeddedDevices[0];
                         const linkedUser = embeddedUsers.length ? embeddedUsers[embeddedUsers.length - 1] : null;
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
