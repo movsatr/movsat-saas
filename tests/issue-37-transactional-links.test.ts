@@ -19,7 +19,7 @@ test('Issue 37 stock movements are auditable and idempotent without automatic OS
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.estoque_movimentacoes/);
   assert.match(migration, /chave_idempotencia text NOT NULL UNIQUE/);
   assert.match(migration, /pg_advisory_xact_lock/);
-  assert.match(migration, /saldo_insuficiente/i);
+  assert.match(migration, /Saldo insuficiente/i);
   assert.match(migration, /No OS completion automatically consumes stock/);
 });
 
