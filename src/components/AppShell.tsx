@@ -11,6 +11,7 @@ import { GlobalSearch } from '@/components/GlobalSearch';
 import { supabase } from '@/lib/supabase';
 
 import type { Notification, Task, Role } from '@/types';
+import { PAGE_ACCESS } from '@/lib/permissions';
 
 import {
   SeverityBadge,
@@ -32,87 +33,23 @@ interface NavItem {
    ========================================================= */
 
 const navItems: NavItem[] = [
-  {
-    key: 'dashboard',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'associados',
-    label: 'Associados',
-    icon: Users,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'rastreadores',
-    label: 'Rastreadores',
-    icon: Truck,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'veiculos',
-    label: 'Veículos',
-    icon: Car,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'ordens',
-    label: 'Ordens de Serviço',
-    icon: Wrench,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'prestadores',
-    label: 'Prestadores',
-    icon: Users,
-    roles: ['supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'estoque',
-    label: 'Estoque',
-    icon: Package,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'financeiro',
-    label: 'Financeiro',
-    icon: DollarSign,
-    roles: ['diretoria', 'administrador'],
-  },
-  {
-    key: 'base-tecnica',
-    label: 'Base Técnica',
-    icon: FileText,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'inteligencia',
-    label: 'Inteligência',
-    icon: Brain,
-    roles: ['supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'automacao',
-    label: 'Automação',
-    icon: Zap,
-    roles: ['supervisor', 'administrador'],
-  },
-  {
-    key: 'tarefas',
-    label: 'Tarefas',
-    icon: ListTodo,
-    roles: ['operador', 'supervisor', 'diretoria', 'administrador'],
-  },
-  {
-    key: 'administrador',
-    label: 'Administração',
-    icon: Shield,
-    roles: ['administrador'],
-  },
+  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: PAGE_ACCESS['dashboard'] },
+  { key: 'associados', label: 'Associados', icon: Users, roles: PAGE_ACCESS['associados'] },
+  { key: 'rastreadores', label: 'Rastreadores', icon: Truck, roles: PAGE_ACCESS['rastreadores'] },
+  { key: 'veiculos', label: 'Veículos', icon: Car, roles: PAGE_ACCESS['veiculos'] },
+  { key: 'ordens', label: 'Ordens de Serviço', icon: Wrench, roles: PAGE_ACCESS['ordens'] },
+  { key: 'prestadores', label: 'Prestadores', icon: Users, roles: PAGE_ACCESS['prestadores'] },
+  { key: 'estoque', label: 'Estoque', icon: Package, roles: PAGE_ACCESS['estoque'] },
+  { key: 'financeiro', label: 'Financeiro', icon: DollarSign, roles: PAGE_ACCESS['financeiro'] },
+  { key: 'base-tecnica', label: 'Base Técnica', icon: FileText, roles: PAGE_ACCESS['base-tecnica'] },
+  { key: 'inteligencia', label: 'Inteligência', icon: Brain, roles: PAGE_ACCESS['inteligencia'] },
+  { key: 'automacao', label: 'Automação', icon: Zap, roles: PAGE_ACCESS['automacao'] },
+  { key: 'tarefas', label: 'Tarefas', icon: ListTodo, roles: PAGE_ACCESS['tarefas'] },
+  { key: 'administrador', label: 'Administração', icon: Shield, roles: PAGE_ACCESS['administrador'] },
 ];
 
 /* =========================================================
+   /* =========================================================
    GRUPOS DO MENU
    ========================================================= */
 
