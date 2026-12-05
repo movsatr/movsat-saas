@@ -29,3 +29,14 @@ test('Issue 37 migration preserves task owner/history and validates its OS links
   assert.match(migration, /NEW\.related_tracker := v_rastreador_id/);
   assert.match(migration, /not rewritten/);
 });
+
+const osPage = await readFile(
+  new URL('../src/pages/OrdensServico.tsx', import.meta.url),
+  'utf8',
+);
+
+test('OS screen delegates tracker link changes to the atomic database trigger', () => {
+  assert.match(osPage, /form\.tipo === 'instalacao' \|\| form\.tipo === 'remocao'/);
+  assert.doesNotMatch(osPage, /supabase\.from\('veiculos'\)\.update\(\{\s*rastreador_id:/);
+  assert.doesNotMatch(osPage, /supabase\.from\('rastreadores'\)\.update\(/);
+});
