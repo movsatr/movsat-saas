@@ -74,9 +74,13 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     const pageRows = rowsFrom(pageResponse);
     if (pageRows.length === 0) break;
 
+    const repeatedOnly = pageRows.every((vehicle) => {
+      const id = softruckId(vehicle);
+      return !!id && vehiclesById.has(id);
+    });
     const ids = addUniqueVehicles(pageRows, page);
     const fingerprint = ids.join('|');
-    if (pageFingerprints.has(fingerprint) || ids.every((id) => pageFingerprints.has(id))) {
+    if (pageFingerprints.has(fingerprint) || repeatedOnly) {
       throw new Error(`A Softruck repetiu a página ${page}. Foram encontrados ${vehiclesById.size} veículos únicos, mas a API informou ${reportedTotal ?? 'um total não informado'}. Consulta interrompida; nenhum dado deve ser importado.`);
     }
     pageFingerprints.add(fingerprint);
