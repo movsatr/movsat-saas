@@ -84,7 +84,7 @@ export function OrdensServico() {
   const handleSave = async () => {
     if (!form.numero?.trim()) { toast.error('Número da OS é obrigatório'); return; }
     if (!form.associado_id) { toast.error('Selecione um associado'); return; }
-    if (form.tipo === 'instalacao' && !form.rastreador_id) { toast.error('Selecione um rastreador para a instalação'); return; }
+    if ((form.tipo === 'instalacao' || form.tipo === 'remocao') && !form.rastreador_id) { toast.error('Selecione um rastreador para esta operação'); return; }
     if (form.tipo === 'instalacao' && !form.veiculo_id) { toast.error('Selecione um veículo para a instalação'); return; }
     const payload: Record<string, unknown> = { ...form };
     delete payload.id;
@@ -127,20 +127,6 @@ export function OrdensServico() {
       : await supabase.from('ordens_servico').insert(payload);
 
     if (error) { toast.error(friendlyError(error, 'ordens de servico')); return; }
-
-    if (isConcludingInstallation && form.rastreador_id && form.veiculo_id) {
-      const conclusionDate = payload.data_conclusao as string;
-      const [veicUpdate, rastUpdate] = await Promise.all([
-        supabase.from('veiculos').update({ rastreador_id: form.rastreador_id }).eq('id', form.veiculo_id),
-        supabase.from('rastreadores').update({
-          status: 'ativo',
-          data_instalacao: conclusionDate,
-          associado_id: form.associado_id,
-        }).eq('id', form.rastreador_id),
-      ]);
-      if (veicUpdate.error) { toast.error('OS salva, mas erro ao vincular veículo: ' + friendlyError(veicUpdate.error, 'veiculos')); }
-      if (rastUpdate.error) { toast.error('OS salva, mas erro ao atualizar rastreador: ' + friendlyError(rastUpdate.error, 'rastreadores')); }
-    }
 
     toast.success(editing ? 'Ordem de serviço atualizada com sucesso' : 'Ordem de serviço criada com sucesso');
     closeDrawer();
