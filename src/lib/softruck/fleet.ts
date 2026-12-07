@@ -10,7 +10,7 @@ export interface SoftruckFleetSnapshot {
   totalCount: number;
 }
 
-/** Consulta a frota V5 e complementa cada veículo com seus vínculos de dispositivo e usuário. */
+/** Consulta a frota V5, valida a paginação e complementa os vínculos de dispositivo e usuário. */
 export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSnapshot> {
   const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
   const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
@@ -18,7 +18,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
     if (id) query.set('id', id);
     if (resource === 'vehicles') {
-      // Reproduz os includes usados pelo próprio painel web da Softruck V5.
       query.set('count', 'true');
       query.set('attributes', '*');
       query.set('includes[last_gps]', '*');
@@ -35,43 +34,74 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     if (!response.ok || payload?.ok !== true) {
       const detail = String(payload?.error ?? ('HTTP ' + response.status));
       if (detail === 'softruck_credentials_not_configured') {
-    throw new Error('Credenciais da API Softruck não configuradas nos Secrets do Supabase.');
+        throw new Error('Credenciais da API Softruck não configuradas nos Secrets do Supabase.');
       }
       throw new Error('Falha na consulta Softruck (' + resource + '): ' + detail);
     }
     return payload.data;
   };
 
-  // Busca paginada de toda a frota retornada pela API Softruck V5.
+  // A contagem oficial é a referência. Nunca somar páginas sem deduplicar por ID.
   const pageSize = 100;
   const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
   const reportedTotal = totalFrom(firstResponse);
-  const vehicles = [...rowsFrom(firstResponse)];
+  const firstRows = rowsFrom(firstResponse);
+  const vehiclesById = new Map<string, SoftruckRecord>();
+
+  const addUniqueVehicles = (rows: SoftruckRecord[], pageNumber: number) => {
+    const pageIds: string[] = [];
+    for (const vehicle of rows) {
+      const id = softruckId(vehicle);
+      if (!id) {
+        throw new Error(`A Softruck retornou veículo sem identificador na página ${pageNumber}. Importação bloqueada para evitar duplicidades.`);
+      }
+      pageIds.push(id);
+      if (!vehiclesById.has(id)) vehiclesById.set(id, vehicle);
+    }
+    return pageIds;
+  };
+
+  const firstIds = addUniqueVehicles(firstRows, 1);
+  const pageFingerprints = new Set<string>([firstIds.join('|')]);
   let page = 2;
-  let lastPageSize = vehicles.length;
-  // Continua até atingir o total informado pela API; sem total, segue enquanto houver página cheia.
+  let lastPageSize = firstRows.length;
+
   while (
     page <= 1000 &&
-    (reportedTotal !== null ? vehicles.length < reportedTotal : lastPageSize === pageSize)
+    (reportedTotal !== null ? vehiclesById.size < reportedTotal : lastPageSize === pageSize)
   ) {
     const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
     const pageRows = rowsFrom(pageResponse);
     if (pageRows.length === 0) break;
-    vehicles.push(...pageRows);
+
+    const ids = addUniqueVehicles(pageRows, page);
+    const fingerprint = ids.join('|');
+    if (pageFingerprints.has(fingerprint) || ids.every((id) => pageFingerprints.has(id))) {
+      throw new Error(`A Softruck repetiu a página ${page}. Foram encontrados ${vehiclesById.size} veículos únicos, mas a API informou ${reportedTotal ?? 'um total não informado'}. Consulta interrompida; nenhum dado deve ser importado.`);
+    }
+    pageFingerprints.add(fingerprint);
     lastPageSize = pageRows.length;
     page += 1;
   }
-  // Complementa os includes da listagem pelas duas rotas de associação V5 já validadas.
-  // Limita a concorrência para não disparar centenas de requisições simultâneas.
+
+  if (reportedTotal !== null && vehiclesById.size !== reportedTotal) {
+    throw new Error(`Frota incompleta: a Softruck informou ${reportedTotal} veículos, mas foram encontrados ${vehiclesById.size} IDs únicos. Importação bloqueada.`);
+  }
+  if (page > 1000) {
+    throw new Error('Limite de paginação excedido na Softruck. Importação bloqueada.');
+  }
+
+  const vehicles = [...vehiclesById.values()];
+
+  // Só consultar associações depois de validar a frota completa e sem páginas repetidas.
   const associationBatchSize = 5;
   for (let start = 0; start < vehicles.length; start += associationBatchSize) {
     const batch = vehicles.slice(start, start + associationBatchSize);
     await Promise.all(batch.map(async (vehicle) => {
       const vehicleId = softruckId(vehicle);
-      if (!vehicleId) return;
       const [deviceResponse, userResponse] = await Promise.all([
-    fetchResource('vehicle_devices', 1, vehicleId, pageSize),
-    fetchResource('vehicle_users', 1, vehicleId, pageSize),
+        fetchResource('vehicle_devices', 1, vehicleId, pageSize),
+        fetchResource('vehicle_users', 1, vehicleId, pageSize),
       ]);
       const devices = rowsFrom(deviceResponse);
       const users = rowsFrom(userResponse);
@@ -79,6 +109,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       if (users.length) vehicle.__users = users;
     }));
   }
-  const totalCount = reportedTotal ?? vehicles.length;
-  return { vehicles, totalCount };
+
+  return { vehicles, totalCount: reportedTotal ?? vehicles.length };
 }
