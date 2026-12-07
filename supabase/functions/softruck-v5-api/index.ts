@@ -157,23 +157,19 @@ Deno.serve(async (req: Request) => {
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
-      // A tela oficial da Softruck envia os filtros dentro de "q" em Base64.
-      // Manter a rota sem barra final: /api/v5/vehicles.
-      const vehicleQuery = new URLSearchParams();
-      vehicleQuery.set("count", "true");
-      vehicleQuery.set("page", String(page));
-      vehicleQuery.set("limit", String(limit));
-      vehicleQuery.set("attributes", "*");
-      vehicleQuery.set("includes[last_gps]", "*");
-      vehicleQuery.set("includes[enterprise]", "name,cnpj");
-      vehicleQuery.set("includes[devices]", "name,imei,code");
-      vehicleQuery.set("includes[tags]", "*");
-      vehicleQuery.set("sort[plate]", "1");
-      query.delete("page");
-      query.delete("limit");
-      // A Softruck V5 envia os filtros com colchetes literais dentro do valor Base64.
-      // Normalizar antes do btoa para reproduzir o formato usado pelo painel oficial.
-      query.set("q", btoa(decodeURIComponent(vehicleQuery.toString())));
+      // Reproduz a consulta V5 validada no painel da Softruck:
+      // /vehicles?count=true&page=1&limit=20&attributes=*&includes=last_gps
+      // Manter os parâmetros explícitos é essencial para que page/count sejam
+      // interpretados pelo endpoint e para validar a frota completa antes da importação.
+      query.set("count", "true");
+      query.set("page", String(page));
+      query.set("limit", String(limit));
+      query.set("attributes", "*");
+      query.set("includes", "last_gps");
+      query.set("includes[enterprise]", "name,cnpj");
+      query.set("includes[devices]", "name,imei,code");
+      query.set("includes[tags]", "*");
+      query.set("sort[plate]", "1");
     }
 
     if (resource === "tracking") {
