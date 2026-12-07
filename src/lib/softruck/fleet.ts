@@ -21,7 +21,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     if (resource === 'vehicles') {
       query.set('count', 'true');
       query.set('attributes', '*');
-      query.set('includes[last_gps]', '*');
+      query.set('includes', 'last_gps');
       query.set('includes[enterprise]', 'name,cnpj');
       query.set('includes[devices]', 'name,imei,code');
       query.set('includes[tags]', '*');
@@ -43,7 +43,8 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
   };
 
   // A contagem oficial é a referência. Nunca somar páginas sem deduplicar por ID.
-  const pageSize = 100;
+  // Usar exatamente o limite da consulta V5 já validada no painel Softruck.
+  const pageSize = 20;
   const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
   const reportedTotal = totalFrom(firstResponse);
   const firstRows = rowsFrom(firstResponse);
