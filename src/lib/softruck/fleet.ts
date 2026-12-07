@@ -12,7 +12,8 @@ export interface SoftruckFleetSnapshot {
 
 /** Consulta a frota V5, valida a paginação e complementa os vínculos de dispositivo e usuário. */
 export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSnapshot> {
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
+  const functionName = import.meta.env.VITE_SOFTRUCK_API_FUNCTION_NAME || 'softruck-v5-api';
+  const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/' + functionName;
   const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
   const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
     const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
