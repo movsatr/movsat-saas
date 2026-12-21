@@ -13,19 +13,53 @@ export function DiretoriaDashboard() {
   const [kpis, setKpis] = useState<DiretoriaKPIs | null>(null);
   const [charts, setCharts] = useState<DiretoriaChartData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [records, setRecords] = useState<{ customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } | null>(null);
   const [detailKey, setDetailKey] = useState<string | null>(null);
 
   useEffect(() => {
-    loadDiretoriaData().then(({ kpis, charts }) => {
-      setKpis(kpis);
-      setCharts(charts);
-      setRecords(data.records);
-      setLoading(false);
-    });
+    let mounted = true;
+
+    loadDiretoriaData()
+      .then((data) => {
+        if (!mounted) return;
+        setKpis(data.kpis);
+        setCharts(data.charts);
+        setRecords(data.records);
+      })
+      .catch((error: unknown) => {
+        if (!mounted) return;
+        console.error('Falha ao carregar indicadores da diretoria:', error);
+        setLoadError(error instanceof Error ? error.message : 'Não foi possível consultar os dados do dashboard.');
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  if (loading || !kpis || !charts || !records) return <LoadingSpinner />;
+  if (loading) return <LoadingSpinner />;
+
+  if (loadError || !kpis || !charts || !records) {
+    return (
+      <div className="card p-6">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Não foi possível carregar os indicadores</h2>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          {loadError || 'Os dados necessários não foram retornados. Tente atualizar a página.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
 
   const fmt = (v: number) => formatCurrency(v);
   const growthTrend = kpis.growthVsLastMonth >= 0 ? 'up' : 'down' as 'up' | 'down';
