@@ -181,7 +181,8 @@ export function Associados() {
       const token = sessionData.session?.access_token;
       if (sessionError || !token) throw new Error('Sessão inválida. Entre novamente para consultar a Softruck.');
 
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/softruck-v5-api';
+      const functionName = import.meta.env.VITE_SOFTRUCK_API_FUNCTION_NAME || 'softruck-v5-api';
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/' + functionName;
       const headers = { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token };
       const fetchResource = async (resource: string, page: number, id?: string, limit = 100) => {
         const query = new URLSearchParams({ resource, page: String(page), limit: String(limit) });
