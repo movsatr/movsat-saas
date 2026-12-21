@@ -65,6 +65,7 @@ function FinanceiroContent() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [periodFilter, setPeriodFilter] = useState('');
+  const [excludeCancelled, setExcludeCancelled] = useState(false);
   const [editing, setEditing] = useState<FinanceiroWithAssoc | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FinanceiroWithAssoc | null>(null);
@@ -165,7 +166,8 @@ function FinanceiroContent() {
   const filteredData = data.filter((d) => {
     const statusMatches = statusFilter === 'all' || effectiveStatus(d) === statusFilter;
     const periodMatches = !periodFilter || (d.data_vencimento || '').startsWith(periodFilter);
-    return statusMatches && periodMatches;
+    const cancelledMatches = !excludeCancelled || effectiveStatus(d) !== 'cancelado';
+    return statusMatches && periodMatches && cancelledMatches;
   });
 
   const columns: Column<FinanceiroWithAssoc>[] = [
@@ -207,10 +209,10 @@ function FinanceiroContent() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" onClick={() => { setStatusFilter('pago'); setPeriodFilter(''); }} />
-        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" onClick={() => { setStatusFilter('pendente'); setPeriodFilter(''); }} />
-        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" onClick={() => { setStatusFilter('atrasado'); setPeriodFilter(''); }} />
-        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" onClick={() => { setStatusFilter('all'); setPeriodFilter(''); }} />
+        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" onClick={() => { setStatusFilter('pago'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" onClick={() => { setStatusFilter('pendente'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" onClick={() => { setStatusFilter('atrasado'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" onClick={() => { setStatusFilter('all'); setPeriodFilter(''); setExcludeCancelled(true); }} />
       </div>
 
       <div className="flex items-center gap-3 flex-wrap mb-4">
@@ -219,7 +221,7 @@ function FinanceiroContent() {
           {statusOptions.map((opt) => (
             <button
               key={opt.value}
-              onClick={() => setStatusFilter(opt.value)}
+              onClick={() => { setStatusFilter(opt.value); setExcludeCancelled(false); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 statusFilter === opt.value
                   ? 'bg-blue-600 text-white'
