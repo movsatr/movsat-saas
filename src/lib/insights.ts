@@ -138,6 +138,11 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     supabase.from('financeiro').select('*'),
   ]);
 
+  const queryError = custRes.error || trackerRes.error || finRes.error;
+  if (queryError) {
+    throw new Error(`Falha ao consultar os dados do dashboard: ${queryError.message}`);
+  }
+
   const customers = (custRes.data || []) as Associado[];
   const trackers = (trackerRes.data || []) as Rastreador[];
   const finance = (finRes.data || []) as FinanceiroRecord[];
