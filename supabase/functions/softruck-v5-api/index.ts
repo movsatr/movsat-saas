@@ -197,7 +197,13 @@ Deno.serve(async (req: Request) => {
       // de /vehicles/{id}/associations/users.
       ? "q=" + encodeURIComponent(btoa(
           "count=true&page=" + String(page) +
-          "&limit=" + String(limit)
+          "&limit=" + String(limit) +
+          "&attributes=*" +
+          "&includes=last_gps" +
+          "&includes[enterprise]=name,cnpj" +
+          "&includes[devices]=name,imei,code" +
+          "&includes[tags]=*" +
+          "&sort[plate]=1"
         ))
       : resource === "vehicle_users"
         ? "q=" + encodeURIComponent(btoa(
