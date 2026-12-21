@@ -24,7 +24,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       query.set('includes', 'last_gps');
       query.set('includes[enterprise]', 'name,cnpj');
       query.set('includes[devices]', 'name,imei,code');
-      query.set('includes[users]', 'name,username,cpf,email,phone1');
       query.set('includes[tags]', '*');
       query.set('sort[plate]', '1');
     }
