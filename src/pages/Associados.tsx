@@ -117,7 +117,7 @@ export function Associados() {
         const year = Number(yearText);
         const color = firstText(attrs.color, sourceVehicle.color);
         const users = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
-        const selectedUser = users.length ? users[users.length - 1] : null;
+        const selectedUser = users[0] ?? null;
         const userAttrs = asRecord(selectedUser?.attributes);
         const userName = selectedUser
           ? firstText(userAttrs.name, userAttrs.full_name, userAttrs.display_name, userAttrs.username, selectedUser.name, selectedUser.full_name, selectedUser.display_name, selectedUser.username)
