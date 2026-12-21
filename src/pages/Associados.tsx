@@ -422,100 +422,6 @@ export function Associados() {
       />
 
 
-      {(role === 'administrador' || role === 'diretoria') && (
-        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Softruck</h2>
-                <Badge color="blue">somente leitura</Badge>
-              </div>
-              <p className="mt-1 text-sm text-slate-500">Frota, placas, dispositivos/rastreadores e titulares consultados diretamente na Softruck. Nenhum cadastro local é criado ou alterado.</p>
-            </div>
-            <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
-              {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
-            </Button>
-          </div>
-          {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
-          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Buscando todas as páginas de veículos, dispositivos e usuários…</p>}
-          {softruckLoaded && (
-            <>
-              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos na Softruck</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Dispositivos/rastreadores</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckDevices.length.toLocaleString('pt-BR')}</p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Usuários/titulares</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckUsers.length.toLocaleString('pt-BR')}</p>
-                </div>
-              </div>
-              <div className="mb-3 max-w-sm">
-                <input className="input" value={softruckSearch} onChange={(event) => setSoftruckSearch(event.target.value)} placeholder="Buscar placa, modelo ou titular na Softruck..." />
-              </div>
-              <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800">
-                    <tr>
-                      <th className="px-3 py-3">Placa</th>
-                      <th className="px-3 py-3">Veículo</th>
-                      <th className="px-3 py-3">Rastreador / identificador</th>
-                      <th className="px-3 py-3">Titular</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {softruckVehicles
-                      .filter((vehicle) => {
-                        const plate = softruckPlate(vehicle);
-                        const model = softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']);
-                        const holder = relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
-                        const query = softruckSearch.trim().toLowerCase();
-                        return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
-                      })
-                      .map((vehicle, index) => {
-                        const plate = softruckPlate(vehicle);
-                        const vehicleId = softruckId(vehicle);
-                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
-                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
-                        const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
-                        const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
-                        const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
-                        const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
-                        const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
-                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : firstText(vehicle.user_name, vehicle.owner_name, vehicle.holder_name, vehicle.user_names);
-                        return (
-                          <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
-                            <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
-                            <td className="px-3 py-3">
-                              <div className="font-medium">{[softruckLabel(vehicle, ['brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
-                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
-                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'registration_number']) || '—'}</div>
-                            </td>
-                            <td className="px-3 py-3">
-                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
-                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
-                            </td>
-                            <td className="px-3 py-3">
-                              <div>{holder || 'Titular não retornado pela API'}</div>
-                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    {softruckVehicles.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-xs text-slate-500">Campos de vínculo ausentes na resposta Softruck aparecem como “não retornado”, sem serem classificados como ausência de rastreador ou titular.</p>
-            </>
-          )}
-        </section>
-      )}
-
       {loadError && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">          <p className="text-sm text-red-700 dark:text-red-400">{loadError}</p>
           <Button variant="secondary" className="mt-2" onClick={loadData}>Tentar novamente</Button>
@@ -781,6 +687,105 @@ export function Associados() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {(role === 'administrador' || role === 'diretoria') && (
+        <details className="mt-8 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="text-sm font-medium text-slate-700 dark:text-slate-200">Consulta Softruck</h2>
+              <Badge color="blue">somente leitura</Badge>
+              {softruckLoaded && <span className="text-xs text-slate-500">{softruckVehicles.length.toLocaleString('pt-BR')} veículos consultados</span>}
+            </div>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          </summary>
+          <div className="border-t border-slate-100 px-3 py-3 dark:border-slate-800">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-500">Consulta externa; não altera os cadastros do MovSat OS.</p>
+              <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
+              {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
+            </Button>
+          </div>
+          {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
+          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Buscando todas as páginas de veículos, dispositivos e usuários…</p>}
+          {softruckLoaded && (
+            <>
+              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Veículos na Softruck</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')}</p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Dispositivos/rastreadores</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckDevices.length.toLocaleString('pt-BR')}</p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Usuários/titulares</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckUsers.length.toLocaleString('pt-BR')}</p>
+                </div>
+              </div>
+              <div className="mb-3 max-w-sm">
+                <input className="input" value={softruckSearch} onChange={(event) => setSoftruckSearch(event.target.value)} placeholder="Buscar placa, modelo ou titular na Softruck..." />
+              </div>
+              <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-3">Placa</th>
+                      <th className="px-3 py-3">Veículo</th>
+                      <th className="px-3 py-3">Rastreador / identificador</th>
+                      <th className="px-3 py-3">Titular</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {softruckVehicles
+                      .filter((vehicle) => {
+                        const plate = softruckPlate(vehicle);
+                        const model = softruckLabel(vehicle, ['model', 'vehicle_model', 'name', 'description']);
+                        const holder = relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
+                        const query = softruckSearch.trim().toLowerCase();
+                        return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
+                      })
+                      .map((vehicle, index) => {
+                        const plate = softruckPlate(vehicle);
+                        const vehicleId = softruckId(vehicle);
+                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
+                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
+                        const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
+                        const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
+                        const linkedDevice = embeddedDevices[0] ?? softruckDevices.find((device) => softruckId(device) === deviceId || firstText(device.vehicle_id, device.vehicleId, device.object_id) === vehicleId);
+                        const linkedUser = embeddedUsers[0] ?? softruckUsers.find((user) => softruckId(user) === userId || firstText(user.vehicle_id, user.vehicleId, user.object_id) === vehicleId);
+                        const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
+                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : firstText(vehicle.user_name, vehicle.owner_name, vehicle.holder_name, vehicle.user_names);
+                        return (
+                          <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
+                            <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
+                            <td className="px-3 py-3">
+                              <div className="font-medium">{[softruckLabel(vehicle, ['brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
+                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
+                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'registration_number']) || '—'}</div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
+                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div>{holder || 'Titular não retornado pela API'}</div>
+                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {softruckVehicles.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Campos de vínculo ausentes na resposta Softruck aparecem como “não retornado”, sem serem classificados como ausência de rastreador ou titular.</p>
+            </>
+          )}
+          </div>
+        </details>
+      )}
+
     </div>
   );
 }
