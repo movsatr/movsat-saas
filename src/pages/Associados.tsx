@@ -590,7 +590,6 @@ export function Associados() {
               ) : (
                 filtered.map((row) => {
                   const isExpanded = expandedRows.has(row.id);
-                  const hasRelations = row.rastreadores.length > 0 || row.veiculos.length > 0;
                   return (
                     <Fragment key={row.id}>
                       <tr
