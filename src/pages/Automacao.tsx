@@ -46,6 +46,8 @@ export function Automacao() {
   const [scheduled, setScheduled] = useState<ScheduledTask[]>([]);
   const [events, setEvents] = useState<EventLog[]>([]);
   const [stats, setStats] = useState<AutomationStats | null>(null);
+  const [logs, setLogs] = useState<Pick<AutomationLog, 'status' | 'duration_ms' | 'error_message' | 'created_at'>[]>([]);
+  const [logDetails, setLogDetails] = useState<'all' | 'success' | 'failure' | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<AutomationRule | null>(null);
   const [creating, setCreating] = useState(false);
@@ -69,6 +71,7 @@ export function Automacao() {
 
     // Compute automation statistics from all logs
     const allLogs = (statsRes.data || []) as Pick<AutomationLog, 'status' | 'duration_ms' | 'error_message' | 'created_at'>[];
+    setLogs(allLogs);
     const total = allLogs.length;
     const successCount = allLogs.filter((x) => x.status === 'sucesso').length;
     const avgDur = total > 0 ? allLogs.reduce((sum, x) => sum + Number(x.duration_ms), 0) / total : 0;
@@ -264,6 +267,7 @@ export function Automacao() {
           canEdit={canEdit}
           canDelete={canDelete}
           stats={stats}
+          onShowLogs={setLogDetails}
           onEdit={(r) => { setEditing(r); setForm(r); }}
           onToggle={toggleRuleStatus}
           onDelete={setDeleteTarget}
@@ -278,6 +282,39 @@ export function Automacao() {
       ) : (
         <ScheduledTab scheduled={summaryFocus === 'activeScheduled' ? scheduled.filter((item) => item.status === 'ativa') : scheduled} />
       )}
+
+      <CaseView
+        open={!!logDetails}
+        title={logDetails === 'success' ? 'Execuções bem-sucedidas' : logDetails === 'failure' ? 'Execuções com falha' : 'Histórico de execuções'}
+        onClose={() => setLogDetails(null)}
+      >
+        {(() => {
+          const visibleLogs = logs.filter((log) => logDetails === 'success' ? log.status === 'sucesso' : logDetails === 'failure' ? log.status === 'falha' : true);
+          return (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">{visibleLogs.length.toLocaleString('pt-BR')} execuções encontradas.</p>
+              {visibleLogs.length === 0 ? (
+                <EmptyState message="Nenhuma execução encontrada." icon={Activity} />
+              ) : (
+                <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+                  {visibleLogs.slice(0, 200).map((log, index) => (
+                    <div key={log.created_at + '-' + index} className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-slate-800">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 dark:text-white">{formatDateTime(log.created_at)}</p>
+                        {log.error_message && <p className="mt-0.5 break-words text-xs text-red-600">{log.error_message}</p>}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <StatusBadge status={log.status} />
+                        <p className="mt-1 text-xs text-slate-500">{Number(log.duration_ms).toLocaleString('pt-BR')} ms</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </CaseView>
 
       {/* Create/Edit drawer */}
       <CaseView
@@ -350,12 +387,13 @@ export function Automacao() {
 }
 
 function RulesTab({
-  rules, canEdit, canDelete, stats, onEdit, onToggle, onDelete, onTest, onDuplicate, onExecute,
+  rules, canEdit, canDelete, stats, onShowLogs, onEdit, onToggle, onDelete, onTest, onDuplicate, onExecute,
 }: {
   rules: AutomationRule[];
   canEdit: boolean;
   canDelete: boolean;
   stats: AutomationStats | null;
+  onShowLogs: (filter: 'all' | 'success' | 'failure') => void;
   onEdit: (r: AutomationRule) => void;
   onToggle: (r: AutomationRule) => void;
   onDelete: (r: AutomationRule) => void;
@@ -368,24 +406,27 @@ function RulesTab({
       {/* Automation statistics */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <MetricCard label="Total Execuções" value={stats.totalExecutions} icon={Activity} accent="slate" />
+          <MetricCard label="Total Execuções" value={stats.totalExecutions} icon={Activity} accent="slate" onClick={() => onShowLogs('all')} />
           <MetricCard
             label="Taxa de Sucesso"
             value={`${stats.successRate.toFixed(1)}%`}
             icon={CheckCircle2}
             accent={stats.successRate >= 80 ? 'green' : stats.successRate >= 50 ? 'yellow' : 'red'}
+            onClick={() => onShowLogs('success')}
           />
           <MetricCard
             label="Tempo Médio"
             value={stats.avgDuration > 0 ? `${stats.avgDuration}ms` : '-'}
             icon={Clock}
             accent="slate"
+            onClick={() => onShowLogs('all')}
           />
           <MetricCard
             label="Último Erro"
             value={stats.lastError ? (stats.lastError.length > 30 ? stats.lastError.slice(0, 30) + '…' : stats.lastError) : 'Nenhum'}
             icon={XCircle}
             accent={stats.lastError ? 'red' : 'green'}
+            onClick={() => onShowLogs('failure')}
           />
         </div>
       )}
