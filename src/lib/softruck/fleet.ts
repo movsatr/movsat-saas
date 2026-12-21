@@ -44,7 +44,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
 
   // A API aceita até 100 registros por página. Os relacionamentos vêm no mesmo payload.
   // A contagem oficial continua sendo conferida e os veículos são deduplicados por ID.
-  const pageSize = 100;
+  const pageSize = 20;
   const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
   const reportedTotal = totalFrom(firstResponse);
   const firstRows = rowsFrom(firstResponse);
