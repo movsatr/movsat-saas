@@ -21,8 +21,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     if (resource === 'vehicles') {
       query.set('count', 'true');
       query.set('attributes', '*');
-      query.set('includes', 'last_gps');
-      query.set('sort[plate]', '1');
     }
     const response = await fetch(baseUrl + '?' + query.toString(), {
       headers,
@@ -30,8 +28,14 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.ok !== true) {
-      const detail = String(payload?.error ?? ('HTTP ' + response.status));
-      if (detail === 'softruck_credentials_not_configured') {
+      const detail = [
+        payload?.error ?? ('HTTP ' + response.status),
+        payload?.upstream_status ? 'status=' + payload.upstream_status : '',
+        payload?.upstream_path ? 'path=' + payload.upstream_path : '',
+        payload?.upstream_query ? 'query=' + payload.upstream_query : '',
+        payload?.upstream_detail ? 'detail=' + payload.upstream_detail : '',
+      ].filter(Boolean).join(' | ');
+      if (payload?.error === 'softruck_credentials_not_configured') {
         throw new Error('Credenciais da API Softruck não configuradas nos Secrets do Supabase.');
       }
       throw new Error('Falha na consulta Softruck (' + resource + '): ' + detail);
@@ -105,7 +109,13 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       if (index >= vehicles.length) return;
       const vehicle = vehicles[index];
       const id = softruckId(vehicle);
-      const associationPayload = await fetchResource('vehicle_users', 1, id, 5);
+      let associationPayload: unknown;
+      try {
+        associationPayload = await fetchResource('vehicle_users', 1, id, 5);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error('Falha ao localizar o associado do veículo ' + id + ': ' + message);
+      }
       const associations = rowsFrom(associationPayload);
       const users = associations
         .map((association) => {
