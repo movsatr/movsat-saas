@@ -41,6 +41,6 @@ test('Softruck fleet loads users from the dedicated V5 association endpoint', as
   assert.ok(edge.includes('"&sort[created_at]=-1"'));
   assert.match(fleet, /if \(!id\) continue/);
   assert.doesNotMatch(fleet, /Frota incompleta/);
-  assert.match(edge, /includes\[devices\]=name,imei,code/);
-  assert.match(edge, /includes\[enterprise\]=name,cnpj/);
+  assert.match(edge, /"&attributes=\*"/);
+  assert.doesNotMatch(edge, /"&includes(?:\[[^\]]+\])?=/);
 });
