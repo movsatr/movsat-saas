@@ -3,6 +3,7 @@ import {
   totalFrom,
   softruckId,
   type SoftruckRecord,
+  relationRows,
 } from '@/lib/softruck/normalizers';
 
 export interface SoftruckFleetSnapshot {
