@@ -194,8 +194,27 @@ Deno.serve(async (req: Request) => {
       query.set("filters[date][lte]", end.replaceAll("-", ""));
     }
 
-    const upstreamUrl = new URL(softruckBaseUrl + pathBuilder(id));
-    for (const [key, value] of query) upstreamUrl.searchParams.set(key, value);
+    // A listagem V5 usa a query literal validada no painel da Softruck.
+    // Não serializar com URLSearchParams: ele transforma os colchetes dos
+    // parâmetros aninhados em %5B/%5D, diferente da URL de referência validada.
+    const upstreamQuery = resource === "vehicles"
+      ? "count=true&page=" + String(page) +
+        "&limit=" + String(limit) +
+        "&attributes=*" +
+        "&includes=last_gps" +
+        "&includes[enterprise]=name,cnpj" +
+        "&includes[devices]=name,imei,code" +
+        "&includes[tags]=*" +
+        "&sort[plate]=1"
+      : query.toString();
+    const upstreamUrl = softruckBaseUrl + pathBuilder(id) +
+      (upstreamQuery ? "?" + upstreamQuery : "");
+    console.info("Softruck upstream request", JSON.stringify({
+      resource,
+      method: "GET",
+      path: pathBuilder(id),
+      query: upstreamQuery,
+    }));
 
     let upstream: Response;
     try {
@@ -239,6 +258,8 @@ Deno.serve(async (req: Request) => {
         resource,
         upstream_status: upstream.status,
         upstream_detail: upstreamDetail,
+        upstream_path: pathBuilder(id),
+        upstream_query: upstreamQuery,
         hint: upstream.status === 401 || upstream.status === 403
           ? "A autenticação V5 foi recusada. Confira o usuário e a senha configurados nos Secrets da função."
           : undefined,
