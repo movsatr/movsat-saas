@@ -131,7 +131,7 @@ export interface DiretoriaChartData {
   cashFlowction: { month: string; tado: number; realizado: number }[];
 }
 
-export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData }> {
+export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData; records: { customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } }> {
   const [custRes, trackerRes, finRes] = await Promise.all([
     supabase.from('associados').select('*'),
     supabase.from('rastreadores').select('*'),
@@ -327,5 +327,6 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
       revenueEvolution, churnEvolution, customerGrowth,
       revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlowction,
     },
+    records: { customers, trackers, finance },
   };
 }
