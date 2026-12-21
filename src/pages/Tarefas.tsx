@@ -96,7 +96,7 @@ export function Tarefas() {
     if (filterStatus !== 'all' && t.status !== filterStatus) return false;
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
     if (onlyOverdue && !(t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today)) return false;
-    if (onlyWithImpact && t.status === 'concluida') return false;
+    if (onlyWithImpact && (t.status === 'concluida' || Number(t.financial_impact) === 0)) return false;
     return true;
   });
 
