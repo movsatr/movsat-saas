@@ -70,7 +70,6 @@ export function DiretoriaDashboard() {
   const recoveredInvoices = records.finance.filter((item) =>
     item.status === 'pago' && !!item.data_pagamento && !!item.data_vencimento && item.data_vencimento < item.data_pagamento
   );
-  const paidWithPaymentDate = records.finance.filter((item) => item.status === 'pago' && !!item.data_pagamento);
   const cancelledInvoices = records.finance.filter((item) => item.status === 'cancelado');
   const lastMonthBoundary = new Date();
   lastMonthBoundary.setMonth(lastMonthBoundary.getMonth() - 1);
