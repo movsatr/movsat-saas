@@ -40,6 +40,7 @@ export function Automacao() {
   const canDelete = role === 'diretoria' || role === 'administrador';
 
   const [tab, setTab] = useState<Tab>('rules');
+  const [summaryFocus, setSummaryFocus] = useState<'activeRules' | 'criticalEvents' | 'queuedItems' | 'activeScheduled' | null>(null);
   const [rules, setRules] = useState<AutomationRule[]>([]);
   const [queue, setQueue] = useState<AutomationQueueItem[]>([]);
   const [scheduled, setScheduled] = useState<ScheduledTask[]>([]);
@@ -227,10 +228,10 @@ export function Automacao() {
 
       {/* Summary metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="Regras Ativas" value={rules.filter((r) => r.status === 'ativa').length} icon={Zap} accent="green" />
-        <MetricCard label="Eventos Críticos" value={events.filter((e) => e.severity === 'critical').length} icon={Activity} accent="red" />
-        <MetricCard label="Itens na Fila" value={queue.filter((q) => q.status === 'queued').length} icon={ListChecks} accent="red" />
-        <MetricCard label="Agendadas" value={scheduled.filter((s) => s.status === 'ativa').length} icon={Clock} accent="yellow" />
+        <MetricCard label="Regras Ativas" value={rules.filter((r) => r.status === 'ativa').length} icon={Zap} accent="green" onClick={() => { setTab('rules'); setSummaryFocus('activeRules'); }} />
+        <MetricCard label="Eventos Críticos" value={events.filter((e) => e.severity === 'critical').length} icon={Activity} accent="red" onClick={() => { setTab('events'); setSummaryFocus('criticalEvents'); }} />
+        <MetricCard label="Itens na Fila" value={queue.filter((q) => q.status === 'queued').length} icon={ListChecks} accent="red" onClick={() => { setTab('queue'); setSummaryFocus('queuedItems'); }} />
+        <MetricCard label="Agendadas" value={scheduled.filter((s) => s.status === 'ativa').length} icon={Clock} accent="yellow" onClick={() => { setTab('scheduled'); setSummaryFocus('activeScheduled'); }} />
       </div>
 
       {/* Tabs */}
@@ -240,7 +241,7 @@ export function Automacao() {
           return (
             <button
               key={t.key}
-              onClick={() => setTab(t.key)}
+              onClick={() => { setTab(t.key); setSummaryFocus(null); }}
               className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 tab === t.key
                   ? 'border-red-600 text-red-600 dark:text-red-400'
@@ -259,7 +260,7 @@ export function Automacao() {
         <LoadingSpinner />
       ) : tab === 'rules' ? (
         <RulesTab
-          rules={rules}
+          rules={summaryFocus === 'activeRules' ? rules.filter((rule) => rule.status === 'ativa') : rules}
           canEdit={canEdit}
           canDelete={canDelete}
           stats={stats}
@@ -271,11 +272,11 @@ export function Automacao() {
           onExecute={handleExecute}
         />
       ) : tab === 'events' ? (
-        <EventsTab events={events} />
+        <EventsTab events={summaryFocus === 'criticalEvents' ? events.filter((event) => event.severity === 'critical') : events} />
       ) : tab === 'queue' ? (
-        <QueueTab queue={queue} />
+        <QueueTab queue={summaryFocus === 'queuedItems' ? queue.filter((item) => item.status === 'queued') : queue} />
       ) : (
-        <ScheduledTab scheduled={scheduled} />
+        <ScheduledTab scheduled={summaryFocus === 'activeScheduled' ? scheduled.filter((item) => item.status === 'ativa') : scheduled} />
       )}
 
       {/* Create/Edit drawer */}
