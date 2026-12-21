@@ -85,7 +85,7 @@ export function DiretoriaDashboard() {
     revenuePending: 'Cobranças pendentes',
     revenueRecovered: 'Cobranças recuperadas',
     revenueLost: 'Cobranças canceladas',
-    recoveryRate: 'Cobranças consideradas na recuperação',
+    recoveryRate: 'Cobranças vencidas e recuperadas',
     growthMonthly: 'Base de clientes do cálculo de crescimento mensal',
     growthYearly: 'Base de clientes do cálculo de crescimento anual',
     activeCustomers: 'Clientes ativos',
@@ -136,7 +136,7 @@ export function DiretoriaDashboard() {
       case 'revenueLost':
         return financeRows(cancelledInvoices);
       case 'recoveryRate':
-        return financeRows([...overdueInvoices, ...paidWithPaymentDate]);
+        return financeRows([...overdueInvoices, ...recoveredInvoices]);
       case 'activeVehicles':
         return trackerRows(records.trackers.filter((item) => item.status === 'ativo'));
       default:
@@ -157,7 +157,7 @@ export function DiretoriaDashboard() {
           </div>
           <div className="flex items-center gap-6">
             <div>
-              <p className="text-xs text-red-300/60 uppercase tracking-wide">MRR</p>
+              <p className="text-xs text-red-300/60 uppercase tracking-wide">Receita recorrente mensal</p>
               <p className="text-xl font-bold text-white">{fmt(kpis.mrr)}</p>
             </div>
             <div className="w-px h-10 bg-red-800/50" />
@@ -169,7 +169,7 @@ export function DiretoriaDashboard() {
             </div>
             <div className="w-px h-10 bg-red-800/50" />
             <div>
-              <p className="text-xs text-red-300/60 uppercase tracking-wide">Churn</p>
+              <p className="text-xs text-red-300/60 uppercase tracking-wide">Inadimplência</p>
               <p className="text-xl font-bold text-white">{kpis.churnRate.toFixed(1)}%</p>
             </div>
           </div>
@@ -178,28 +178,28 @@ export function DiretoriaDashboard() {
 
       {/* Primary KPIs — most important only */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="MRR" value={fmt(kpis.mrr)} icon={DollarSign} accent="green" sublabel="Receita recorrente mensal" onClick={() => setDetailKey('mrr')} />
-        <MetricCard label="Receita Anual" value={fmt(kpis.annualRevenue)} icon={CalendarClock} accent="green" sublabel="MRR × 12" onClick={() => setDetailKey('annualRevenue')} />
-        <MetricCard label="Receita Recebida" value={fmt(kpis.revenueReceived)} icon={Banknote} accent="green" onClick={() => setDetailKey('revenueReceived')} />
-        <MetricCard label="Receita em Risco" value={fmt(kpis.revenueAtRisk)} icon={AlertTriangle} accent="red" sublabel={`${overdueInvoices.length} cobranças vencidas`} onClick={() => setDetailKey('revenueAtRisk')} />
+        <MetricCard label="Receita recorrente mensal" value={fmt(kpis.mrr)} icon={DollarSign} accent="green" sublabel="Soma das mensalidades dos clientes não inadimplentes" onClick={() => setDetailKey('mrr')} />
+        <MetricCard label="Projeção anual recorrente" value={fmt(kpis.annualRevenue)} icon={CalendarClock} accent="green" sublabel="Receita mensal recorrente multiplicada por 12" onClick={() => setDetailKey('annualRevenue')} />
+        <MetricCard label="Total recebido" value={fmt(kpis.revenueReceived)} icon={Banknote} accent="green" sublabel="Cobranças registradas como pagas" onClick={() => setDetailKey('revenueReceived')} />
+        <MetricCard label="Cobranças vencidas" value={fmt(kpis.revenueAtRisk)} icon={AlertTriangle} accent="red" sublabel={`${overdueInvoices.length} cobranças ainda não pagas após o vencimento`} onClick={() => setDetailKey('revenueAtRisk')} />
       </div>
 
       {/* Secondary KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="Receita Pendente" value={fmt(kpis.revenuePending)} icon={Wallet} accent="yellow" onClick={() => setDetailKey('revenuePending')} />
-        <MetricCard label="Receita Recuperada" value={fmt(kpis.revenueRecovered)} icon={Activity} accent="green" sublabel="Faturas atrasadas pagas" onClick={() => setDetailKey('revenueRecovered')} />
-        <MetricCard label="Receita Perdida" value={fmt(kpis.revenueLost)} icon={TrendingDown} accent="red" sublabel="Faturas canceladas" onClick={() => setDetailKey('revenueLost')} />
-        <MetricCard label="Taxa de Recuperação" value={`${kpis.recoveryRate.toFixed(0)}%`} icon={Activity} accent="orange" onClick={() => setDetailKey('recoveryRate')} />
+        <MetricCard label="Cobranças pendentes" value={fmt(kpis.revenuePending)} icon={Wallet} accent="yellow" sublabel="Cobranças ainda não marcadas como pagas" onClick={() => setDetailKey('revenuePending')} />
+        <MetricCard label="Valor recuperado" value={fmt(kpis.revenueRecovered)} icon={Activity} accent="green" sublabel="Cobranças pagas depois do vencimento" onClick={() => setDetailKey('revenueRecovered')} />
+        <MetricCard label="Cobranças canceladas" value={fmt(kpis.revenueLost)} icon={TrendingDown} accent="red" sublabel="Valor das cobranças canceladas no financeiro" onClick={() => setDetailKey('revenueLost')} />
+        <MetricCard label="Índice de recuperação" value={`${kpis.recoveryRate.toFixed(0)}%`} icon={Activity} accent="orange" sublabel="Percentual das cobranças vencidas que foram pagas" onClick={() => setDetailKey('recoveryRate')} />
       </div>
 
      
 
       {/* Growth & customers */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="Crescimento Mensal" value={`${kpis.growthVsLastMonth >= 0 ? '+' : ''}${kpis.growthVsLastMonth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={growthTrend === 'up' ? 'green' : 'red'} trendValue={`Meta: ${kpis.goals.growthTarget}%`} onClick={() => setDetailKey('growthMonthly')} />
-        <MetricCard label="Crescimento Anual" value={`${kpis.yearlyGrowth >= 0 ? '+' : ''}${kpis.yearlyGrowth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={kpis.yearlyGrowth >= 0 ? 'green' : 'red'} onClick={() => setDetailKey('growthYearly')} />
-        <MetricCard label="Clientes Ativos" value={kpis.activeCustomers} icon={Users} accent="red" sublabel={`${kpis.totalCustomers} total`} onClick={() => setDetailKey('activeCustomers')} />
-        <MetricCard label="Rastreadores Ativos" value={kpis.activeVehicles} icon={Truck} accent="red" sublabel={`${kpis.totalVehicles} total`} onClick={() => setDetailKey('activeVehicles')} />
+        <MetricCard label="Crescimento Mensal" value={`${kpis.growthVsLastMonth >= 0 ? '+' : ''}${kpis.growthVsLastMonth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={growthTrend === 'up' ? 'green' : 'red'} trendValue={`Meta: ${kpis.goals.growthTarget}%`} sublabel="Variação estimada da receita recorrente em relação à base anterior" onClick={() => setDetailKey('growthMonthly')} />
+        <MetricCard label="Crescimento anual" value={`${kpis.yearlyGrowth >= 0 ? '+' : ''}${kpis.yearlyGrowth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={kpis.yearlyGrowth >= 0 ? 'green' : 'red'} sublabel="Variação estimada da receita recorrente em 12 meses" onClick={() => setDetailKey('growthYearly')} />
+        <MetricCard label="Clientes ativos" value={kpis.activeCustomers} icon={Users} accent="red" sublabel={`De ${kpis.totalCustomers} clientes cadastrados`} onClick={() => setDetailKey('activeCustomers')} />
+        <MetricCard label="Rastreadores ativos" value={kpis.activeVehicles} icon={Truck} accent="red" sublabel={`De ${kpis.totalVehicles} rastreadores cadastrados`} onClick={() => setDetailKey('activeVehicles')} />
       </div>
 
       {/* Charts row 1 */}
@@ -215,7 +215,7 @@ export function DiretoriaDashboard() {
           />
         </ChartCard>
 
-        <ChartCard title="Evolução de Churn" subtitle="Taxa de cancelamento (6 meses)">
+        <ChartCard title="Evolução da inadimplência" subtitle="Percentual de clientes inadimplentes nos últimos 6 meses">
           <LineChart
             data={charts.churnEvolution.map((d) => ({ label: d.month, value: d.rate }))}
             color="red"
@@ -236,11 +236,11 @@ export function DiretoriaDashboard() {
           />
         </ChartCard>
 
-        <ChartCard title="ção de Fluxo de Caixa" subtitle="Realizado vs tado (6 meses)">
+        <ChartCard title="Fluxo de caixa" subtitle="Valores previstos e recebidos nos últimos 6 meses">
           <GroupedBarChart
             data={charts.cashFlowction.map((d) => ({ label: d.month, values: { tado: d.tado, realizado: d.realizado } }))}
             series={[
-              { key: 'tado', color: 'red', label: 'tado' },
+              { key: 'tado', color: 'red', label: 'Previsto' },
               { key: 'realizado', color: 'green', label: 'Realizado' },
             ]}
           />
