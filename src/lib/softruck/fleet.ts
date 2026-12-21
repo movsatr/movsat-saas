@@ -55,21 +55,11 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     const pageIds: string[] = [];
     for (const [rowIndex, vehicle] of rows.entries()) {
       const id = softruckId(vehicle);
-      const attributes = vehicle.attributes && typeof vehicle.attributes === 'object'
-        ? vehicle.attributes as Record<string, unknown>
-        : {};
-      // Registros sem ID não podem ser descartados: a Softruck pode retornar
-      // UUID, placa/VIN ou somente atributos. A chave alternativa é estável
-      // sempre que houver dados identificadores e não altera o ID original.
-      const fallbackKey = [
-        String(vehicle.uuid ?? ''),
-        String(attributes.plate ?? vehicle.plate ?? ''),
-        String(attributes.vin ?? vehicle.vin ?? ''),
-        String(attributes.reference_code ?? vehicle.reference_code ?? ''),
-      ].map((part) => part.trim().toUpperCase()).filter(Boolean).join(':');
-      const key = id || (fallbackKey ? 'fallback:' + fallbackKey : 'page:' + pageNumber + ':row:' + rowIndex);
-      pageIds.push(key);
-      if (!vehiclesById.has(key)) vehiclesById.set(key, vehicle);
+      // Sem ID/UUID: ignora somente este registro e continua com os próximos.
+      // Não inventa identificador usando placa ou chassi.
+      if (!id) continue;
+      pageIds.push(id);
+      if (!vehiclesById.has(id)) vehiclesById.set(id, vehicle);
     }
     return pageIds;
   };
