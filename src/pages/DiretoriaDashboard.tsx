@@ -35,6 +35,7 @@ export function DiretoriaDashboard() {
   const recoveredInvoices = records.finance.filter((item) =>
     item.status === 'pago' && !!item.data_pagamento && !!item.data_vencimento && item.data_vencimento < item.data_pagamento
   );
+  const paidWithPaymentDate = records.finance.filter((item) => item.status === 'pago' && !!item.data_pagamento);
   const cancelledInvoices = records.finance.filter((item) => item.status === 'cancelado');
   const lastMonthBoundary = new Date();
   lastMonthBoundary.setMonth(lastMonthBoundary.getMonth() - 1);
@@ -100,7 +101,7 @@ export function DiretoriaDashboard() {
       case 'revenueLost':
         return financeRows(cancelledInvoices);
       case 'recoveryRate':
-        return financeRows([...overdueInvoices, ...recoveredInvoices]);
+        return financeRows([...overdueInvoices, ...paidWithPaymentDate]);
       case 'activeVehicles':
         return trackerRows(records.trackers.filter((item) => item.status === 'ativo'));
       default:
@@ -145,7 +146,7 @@ export function DiretoriaDashboard() {
         <MetricCard label="MRR" value={fmt(kpis.mrr)} icon={DollarSign} accent="green" sublabel="Receita recorrente mensal" onClick={() => setDetailKey('mrr')} />
         <MetricCard label="Receita Anual" value={fmt(kpis.annualRevenue)} icon={CalendarClock} accent="green" sublabel="MRR × 12" onClick={() => setDetailKey('annualRevenue')} />
         <MetricCard label="Receita Recebida" value={fmt(kpis.revenueReceived)} icon={Banknote} accent="green" onClick={() => setDetailKey('revenueReceived')} />
-        <MetricCard label="Receita em Risco" value={fmt(kpis.revenueAtRisk)} icon={AlertTriangle} accent="red" sublabel={`${kpis.customersAtRisk} clientes em risco`} onClick={() => setDetailKey('revenueAtRisk')} />
+        <MetricCard label="Receita em Risco" value={fmt(kpis.revenueAtRisk)} icon={AlertTriangle} accent="red" sublabel={`${overdueInvoices.length} cobranças vencidas`} onClick={() => setDetailKey('revenueAtRisk')} />
       </div>
 
       {/* Secondary KPIs */}
