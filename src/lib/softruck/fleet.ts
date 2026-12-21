@@ -10,7 +10,7 @@ export interface SoftruckFleetSnapshot {
   totalCount: number;
 }
 
-/** Consulta a frota V5, valida a paginação e complementa os vínculos de dispositivo e usuário. */
+/** Consulta a frota V5 com os relacionamentos de usuário e dispositivo incluídos na própria listagem. */
 export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSnapshot> {
   const functionName = import.meta.env.VITE_SOFTRUCK_API_FUNCTION_NAME || 'softruck-v5-api';
   const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/' + functionName;
@@ -24,6 +24,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       query.set('includes', 'last_gps');
       query.set('includes[enterprise]', 'name,cnpj');
       query.set('includes[devices]', 'name,imei,code');
+      query.set('includes[users]', 'name,username,cpf,email,phone1');
       query.set('includes[tags]', '*');
       query.set('sort[plate]', '1');
     }
@@ -42,9 +43,9 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     return payload.data;
   };
 
-  // A contagem oficial é a referência. Nunca somar páginas sem deduplicar por ID.
-  // Usar exatamente o limite da consulta V5 já validada no painel Softruck.
-  const pageSize = 20;
+  // A API aceita até 100 registros por página. Os relacionamentos vêm no mesmo payload.
+  // A contagem oficial continua sendo conferida e os veículos são deduplicados por ID.
+  const pageSize = 100;
   const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
   const reportedTotal = totalFrom(firstResponse);
   const firstRows = rowsFrom(firstResponse);
@@ -99,22 +100,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
 
   const vehicles = [...vehiclesById.values()];
 
-  // Só consultar associações depois de validar a frota completa e sem páginas repetidas.
-  const associationBatchSize = 5;
-  for (let start = 0; start < vehicles.length; start += associationBatchSize) {
-    const batch = vehicles.slice(start, start + associationBatchSize);
-    await Promise.all(batch.map(async (vehicle) => {
-      const vehicleId = softruckId(vehicle);
-      const [deviceResponse, userResponse] = await Promise.all([
-        fetchResource('vehicle_devices', 1, vehicleId, pageSize),
-        fetchResource('vehicle_users', 1, vehicleId, pageSize),
-      ]);
-      const devices = rowsFrom(deviceResponse);
-      const users = rowsFrom(userResponse);
-      if (devices.length) vehicle.__devices = devices;
-      if (users.length) vehicle.__users = users;
-    }));
-  }
-
+  // Não fazer consultas individuais por veículo: usuários e dispositivos devem
+  // ser resolvidos pelos includes recebidos junto de cada registro da frota.
   return { vehicles, totalCount: reportedTotal ?? vehicles.length };
 }
