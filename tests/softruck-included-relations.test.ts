@@ -35,6 +35,8 @@ test('Softruck fleet loads users from the dedicated V5 association endpoint', as
   const fleet = await readFile(new URL('../src/lib/softruck/fleet.ts', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/softruck-v5-api/index.ts', import.meta.url), 'utf8');
   assert.match(fleet, /fetchResource\('vehicle_users', 1, id, 5\)/);
+  assert.match(fleet, /fetchResource\('vehicle_devices', 1, id, 5\)/);
+  assert.match(fleet, /Promise\.allSettled/);
   assert.match(fleet, /Math\.min\(2, vehicles\.length\)/);
   assert.match(edge, /associations\/users/);
   assert.ok(edge.includes('"&includes[user]=name,username,email,phone1,deleted_at"'));
@@ -42,5 +44,12 @@ test('Softruck fleet loads users from the dedicated V5 association endpoint', as
   assert.match(fleet, /if \(!id\) continue/);
   assert.doesNotMatch(fleet, /Frota incompleta/);
   assert.match(edge, /"&attributes=\*"/);
-  assert.doesNotMatch(edge, /"&includes(?:\[[^\]]+\])?=/);
+  assert.doesNotMatch(edge, /"&includes=last_gps"/);
+  assert.doesNotMatch(edge, /"&includes\[devices\]=/);
+  assert.doesNotMatch(edge, /"&includes\[enterprise\]=/);
+});
+
+test('Softruck import chooses the newest user association returned first by descending sort', async () => {
+  const page = await readFile(new URL('../src/pages/Associados.tsx', import.meta.url), 'utf8');
+  assert.match(page, /const selectedUser = users\[0\] \?\? null/);
 });
