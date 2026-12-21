@@ -108,6 +108,7 @@ export function OperadorDashboard() {
               value={s.count}
               icon={Icon}
               accent={s.count > 0 ? 'red' : 'green'}
+              onClick={() => setExpanded((current) => current === s.key ? null : s.key)}
             />
           );
         })}
