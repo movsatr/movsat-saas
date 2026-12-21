@@ -157,9 +157,8 @@ Deno.serve(async (req: Request) => {
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
-      // Reproduz a consulta V5 validada no painel da Softruck:
-      // Consulta mínima da frota: os históricos de usuários são buscados
-      // separadamente em /vehicles/{id}/associations/users.
+      // Consulta mínima aceita pela validação da rota V5.
+      // Relações de usuários são consultadas separadamente por veículo.
       query.set("count", "true");
       query.set("page", String(page));
       query.set("limit", String(limit));
@@ -198,12 +197,7 @@ Deno.serve(async (req: Request) => {
       ? "q=" + encodeURIComponent(btoa(
           "count=true&page=" + String(page) +
           "&limit=" + String(limit) +
-          "&attributes=*" +
-          "&includes=last_gps" +
-          "&includes[enterprise]=name,cnpj" +
-          "&includes[devices]=name,imei,code" +
-          "&includes[tags]=*" +
-          "&sort[plate]=1"
+          "&attributes=*"
         ))
       : resource === "vehicle_users"
         ? "q=" + encodeURIComponent(btoa(
