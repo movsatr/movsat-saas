@@ -51,20 +51,17 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
   const firstRows = rowsFrom(firstResponse);
   const vehiclesById = new Map<string, SoftruckRecord>();
 
-  const addUniqueVehicles = (rows: SoftruckRecord[], pageNumber: number) => {
-    const pageIds: string[] = [];
-    for (const [rowIndex, vehicle] of rows.entries()) {
+  const addUniqueVehicles = (rows: SoftruckRecord[]) => {
+    for (const vehicle of rows) {
       const id = softruckId(vehicle);
       // Sem ID/UUID: ignora somente este registro e continua com os próximos.
       // Não inventa identificador usando placa ou chassi.
       if (!id) continue;
-      pageIds.push(id);
       if (!vehiclesById.has(id)) vehiclesById.set(id, vehicle);
     }
-    return pageIds;
   };
 
-  addUniqueVehicles(firstRows, 1);
+  addUniqueVehicles(firstRows);
   const pageFingerprints = new Set<string>([
     firstRows.map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle)).join('|'),
   ]);
@@ -87,7 +84,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       break;
     }
     pageFingerprints.add(fingerprint);
-    addUniqueVehicles(pageRows, page);
+    addUniqueVehicles(pageRows);
     lastPageSize = pageRows.length;
     page += 1;
   }
