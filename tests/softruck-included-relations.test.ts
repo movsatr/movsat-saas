@@ -31,9 +31,14 @@ test('Softruck vehicle relationships resolve included users and devices by ID', 
   assert.equal((device.attributes as Record<string, unknown>).imei, '123456789012345');
 });
 
-test('Softruck fleet integration uses 100-row pages and no longer requests associations per vehicle', async () => {
+test('Softruck fleet loads users from the dedicated V5 association endpoint', async () => {
   const fleet = await readFile(new URL('../src/lib/softruck/fleet.ts', import.meta.url), 'utf8');
-  assert.match(fleet, /const pageSize = 100/);
-  assert.doesNotMatch(fleet, /fetchResource\('vehicle_devices'/);
-  assert.doesNotMatch(fleet, /fetchResource\('vehicle_users'/);
+  const edge = await readFile(new URL('../supabase/functions/softruck-v5-api/index.ts', import.meta.url), 'utf8');
+  assert.match(fleet, /fetchResource\('vehicle_users', 1, id, 5\)/);
+  assert.match(fleet, /Math\.min\(2, vehicles\.length\)/);
+  assert.match(edge, /associations\/users/);
+  assert.match(edge, /includes\\[user\\]=name,username,email,phone1,deleted_at/);
+  assert.match(edge, /sort\\[created_at\\]=-1/);
+  assert.doesNotMatch(fleet, /includes\[devices\]/);
+  assert.doesNotMatch(fleet, /includes\[enterprise\]/);
 });
