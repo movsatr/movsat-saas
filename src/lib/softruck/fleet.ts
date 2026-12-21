@@ -74,38 +74,36 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     return pageIds;
   };
 
-  const firstIds = addUniqueVehicles(firstRows, 1);
-  const pageFingerprints = new Set<string>([firstIds.join('|')]);
+  addUniqueVehicles(firstRows, 1);
+  const pageFingerprints = new Set<string>([
+    firstRows.map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle)).join('|'),
+  ]);
   let page = 2;
   let lastPageSize = firstRows.length;
 
-  while (
-    page <= 1000 &&
-    (reportedTotal !== null ? vehiclesById.size < reportedTotal : lastPageSize === pageSize)
-  ) {
+  // A contagem informada pela API é apenas informativa: não pode bloquear
+  // a sincronização por registros sem ID ou IDs repetidos entre páginas.
+  // Percorremos as páginas até a API devolver uma página vazia/menor.
+  while (page <= 1000 && lastPageSize === pageSize) {
     const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
     const pageRows = rowsFrom(pageResponse);
     if (pageRows.length === 0) break;
 
-    const repeatedOnly = pageRows.every((vehicle) => {
-      const id = softruckId(vehicle);
-      return !!id && vehiclesById.has(id);
-    });
-    const ids = addUniqueVehicles(pageRows, page);
-    const fingerprint = ids.join('|');
-    if (pageFingerprints.has(fingerprint) || repeatedOnly) {
-      throw new Error(`A Softruck repetiu a página ${page}. Foram encontrados ${vehiclesById.size} veículos únicos, mas a API informou ${reportedTotal ?? 'um total não informado'}. Consulta interrompida; nenhum dado deve ser importado.`);
+    const fingerprint = pageRows
+      .map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle))
+      .join('|');
+    if (pageFingerprints.has(fingerprint)) {
+      console.warn('Softruck repeated page; stopping pagination without blocking imported records', { page });
+      break;
     }
     pageFingerprints.add(fingerprint);
+    addUniqueVehicles(pageRows, page);
     lastPageSize = pageRows.length;
     page += 1;
   }
 
-  if (reportedTotal !== null && vehiclesById.size !== reportedTotal) {
-    throw new Error(`Frota incompleta: a Softruck informou ${reportedTotal} veículos, mas foram encontrados ${vehiclesById.size} IDs únicos. Importação bloqueada.`);
-  }
   if (page > 1000) {
-    throw new Error('Limite de paginação excedido na Softruck. Importação bloqueada.');
+    console.warn('Softruck pagination safety limit reached; continuing with records already received.');
   }
 
   const vehicles = [...vehiclesById.values()];
