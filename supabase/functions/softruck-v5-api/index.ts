@@ -158,9 +158,9 @@ Deno.serve(async (req: Request) => {
 
     if (resource === "vehicles") {
       // Reproduz a consulta V5 validada no painel da Softruck:
-      // /vehicles?count=true&page=1&limit=20&attributes=*&includes=last_gps
-      // Manter os parâmetros explícitos é essencial para que page/count sejam
-      // interpretados pelo endpoint e para validar a frota completa antes da importação.
+      // /vehicles?count=true&page=1&limit=100&attributes=*&includes=last_gps
+      // Usuários e dispositivos são incluídos no mesmo payload de cada veículo,
+      // evitando uma consulta adicional por placa durante a integração.
       query.set("count", "true");
       query.set("page", String(page));
       query.set("limit", String(limit));
@@ -168,6 +168,7 @@ Deno.serve(async (req: Request) => {
       query.set("includes", "last_gps");
       query.set("includes[enterprise]", "name,cnpj");
       query.set("includes[devices]", "name,imei,code");
+      query.set("includes[users]", "name,username,cpf,email,phone1");
       query.set("includes[tags]", "*");
       query.set("sort[plate]", "1");
     }
@@ -261,7 +262,7 @@ Deno.serve(async (req: Request) => {
       source: "softruck_api_v5_login",
       resource,
       endpoint: pathBuilder(id),
-      query: { page: page - 1, limit },
+      query: { page, limit },
       data,
     });
   } catch (error) {
