@@ -193,9 +193,12 @@ Deno.serve(async (req: Request) => {
     // Não serializar com URLSearchParams: ele transforma os colchetes dos
     // parâmetros aninhados em %5B/%5D, diferente da URL de referência validada.
     const upstreamQuery = resource === "vehicles"
-      // Contrato mínimo para descobrir a rota V5: sem attributes/includes/sort.
-      ? "count=true&page=" + String(page) +
-        "&limit=" + String(limit)
+      // A V5 encapsula os filtros em q (Base64), como comprovado no F12
+      // de /vehicles/{id}/associations/users.
+      ? "q=" + encodeURIComponent(btoa(
+          "count=true&page=" + String(page) +
+          "&limit=" + String(limit)
+        ))
       : resource === "vehicle_users"
         ? "q=" + encodeURIComponent(btoa(
             "count=true&page=" + String(page) +
