@@ -37,6 +37,8 @@ test('Softruck fleet loads users from the dedicated V5 association endpoint', as
   assert.match(fleet, /fetchResource\('vehicle_users', 1, id, 5\)/);
   assert.match(fleet, /fetchResource\('vehicle_devices', 1, id, 5\)/);
   assert.match(fleet, /Promise\.allSettled/);
+  assert.match(fleet, /while \(page <= 1000\)/);
+  assert.doesNotMatch(fleet, /lastPageSize === pageSize/);
   assert.match(fleet, /Math\.min\(2, vehicles\.length\)/);
   assert.match(edge, /associations\/users/);
   assert.ok(edge.includes('"&includes[user]=name,username,email,phone1,deleted_at"'));
