@@ -53,13 +53,23 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
 
   const addUniqueVehicles = (rows: SoftruckRecord[], pageNumber: number) => {
     const pageIds: string[] = [];
-    for (const vehicle of rows) {
+    for (const [rowIndex, vehicle] of rows.entries()) {
       const id = softruckId(vehicle);
-      if (!id) {
-        throw new Error(`A Softruck retornou veículo sem identificador na página ${pageNumber}. Importação bloqueada para evitar duplicidades.`);
-      }
-      pageIds.push(id);
-      if (!vehiclesById.has(id)) vehiclesById.set(id, vehicle);
+      const attributes = vehicle.attributes && typeof vehicle.attributes === 'object'
+        ? vehicle.attributes as Record<string, unknown>
+        : {};
+      // Registros sem ID não podem ser descartados: a Softruck pode retornar
+      // UUID, placa/VIN ou somente atributos. A chave alternativa é estável
+      // sempre que houver dados identificadores e não altera o ID original.
+      const fallbackKey = [
+        String(vehicle.uuid ?? ''),
+        String(attributes.plate ?? vehicle.plate ?? ''),
+        String(attributes.vin ?? vehicle.vin ?? ''),
+        String(attributes.reference_code ?? vehicle.reference_code ?? ''),
+      ].map((part) => part.trim().toUpperCase()).filter(Boolean).join(':');
+      const key = id || (fallbackKey ? 'fallback:' + fallbackKey : 'page:' + pageNumber + ':row:' + rowIndex);
+      pageIds.push(key);
+      if (!vehiclesById.has(key)) vehiclesById.set(key, vehicle);
     }
     return pageIds;
   };
@@ -100,8 +110,9 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
 
   const vehicles = [...vehiclesById.values()];
 
-  // A Softruck exige uma chamada separada para o histórico de usuários de cada
-  // veículo. Limitamos a concorrência para evitar rajadas e respeitar rate limits.
+  // O nome do associado já vem em attributes.user_names. Buscamos o vínculo
+  // detalhado somente quando há ID real para consultar; falhas nessa consulta
+  // não descartam o veículo nem impedem a importação da frota.
   let nextIndex = 0;
   const worker = async () => {
     while (true) {
@@ -109,35 +120,42 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       if (index >= vehicles.length) return;
       const vehicle = vehicles[index];
       const id = softruckId(vehicle);
-      let associationPayload: unknown;
-      try {
-        associationPayload = await fetchResource('vehicle_users', 1, id, 5);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error('Falha ao localizar o associado do veículo ' + id + ': ' + message);
+      if (!id) {
+        vehicle.__users = [];
+        continue;
       }
-      const associations = rowsFrom(associationPayload);
-      const users = associations
-        .map((association) => {
-          const relationships = association.relationships && typeof association.relationships === 'object'
-            ? association.relationships as Record<string, unknown>
-            : {};
-          const user = relationships.user;
-          if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
-          const userRecord = user as SoftruckRecord;
-          return {
-            ...userRecord,
-            association: {
-              id: association.id,
-              uuid: association.uuid,
-              deleted: association.deleted,
-              deleted_at: association.deleted_at,
-              created_at: association.created_at,
-            },
-          };
-        })
-        .filter((user): user is SoftruckRecord => user !== null);
-      vehicle.__users = users;
+      try {
+        const associationPayload = await fetchResource('vehicle_users', 1, id, 5);
+        const associations = rowsFrom(associationPayload);
+        const users = associations
+          .map((association) => {
+            const relationships = association.relationships && typeof association.relationships === 'object'
+              ? association.relationships as Record<string, unknown>
+              : {};
+            const user = relationships.user;
+            if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
+            const userRecord = user as SoftruckRecord;
+            return {
+              ...userRecord,
+              association: {
+                id: association.id,
+                uuid: association.uuid,
+                deleted: association.deleted,
+                deleted_at: association.deleted_at,
+                created_at: association.created_at,
+              },
+            };
+          })
+          .filter((user): user is SoftruckRecord => user !== null);
+        vehicle.__users = users;
+      } catch (error) {
+        // Mantém user_names e os demais atributos já retornados pela V5.
+        vehicle.__users = [];
+        console.warn('Softruck user association unavailable; keeping vehicle data', {
+          vehicleId: id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(2, vehicles.length) }, () => worker()));
