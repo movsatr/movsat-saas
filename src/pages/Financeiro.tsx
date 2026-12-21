@@ -207,10 +207,10 @@ function FinanceiroContent() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" />
-        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" />
-        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" />
-        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" />
+        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" onClick={() => { setStatusFilter('pago'); setPeriodFilter(''); }} />
+        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" onClick={() => { setStatusFilter('pendente'); setPeriodFilter(''); }} />
+        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" onClick={() => { setStatusFilter('atrasado'); setPeriodFilter(''); }} />
+        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" onClick={() => { setStatusFilter('all'); setPeriodFilter(''); }} />
       </div>
 
       <div className="flex items-center gap-3 flex-wrap mb-4">
