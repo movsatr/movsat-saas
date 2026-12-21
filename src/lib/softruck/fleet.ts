@@ -66,12 +66,11 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     firstRows.map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle)).join('|'),
   ]);
   let page = 2;
-  let lastPageSize = firstRows.length;
 
   // A contagem informada pela API é apenas informativa: não pode bloquear
   // a sincronização por registros sem ID ou IDs repetidos entre páginas.
   // Percorremos as páginas até a API devolver uma página vazia/menor.
-  while (page <= 1000 && lastPageSize === pageSize) {
+  while (page <= 1000) {
     const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
     const pageRows = rowsFrom(pageResponse);
     if (pageRows.length === 0) break;
@@ -85,7 +84,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     }
     pageFingerprints.add(fingerprint);
     addUniqueVehicles(pageRows);
-    lastPageSize = pageRows.length;
     page += 1;
   }
 
