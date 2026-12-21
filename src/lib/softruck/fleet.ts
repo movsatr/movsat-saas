@@ -10,7 +10,7 @@ export interface SoftruckFleetSnapshot {
   totalCount: number;
 }
 
-/** Consulta a frota V5 com os relacionamentos de usuário e dispositivo incluídos na própria listagem. */
+/** Consulta a frota V5 e busca o histórico de usuários pelo endpoint próprio de cada veículo. */
 export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSnapshot> {
   const functionName = import.meta.env.VITE_SOFTRUCK_API_FUNCTION_NAME || 'softruck-v5-api';
   const baseUrl = import.meta.env.VITE_SUPABASE_URL + '/functions/v1/' + functionName;
@@ -22,9 +22,6 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       query.set('count', 'true');
       query.set('attributes', '*');
       query.set('includes', 'last_gps');
-      query.set('includes[enterprise]', 'name,cnpj');
-      query.set('includes[devices]', 'name,imei,code');
-      query.set('includes[tags]', '*');
       query.set('sort[plate]', '1');
     }
     const response = await fetch(baseUrl + '?' + query.toString(), {
@@ -42,8 +39,8 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     return payload.data;
   };
 
-  // A API aceita até 100 registros por página. Os relacionamentos vêm no mesmo payload.
-  // A contagem oficial continua sendo conferida e os veículos são deduplicados por ID.
+  // A listagem traz somente os veículos. A associação de usuários é consultada
+  // separadamente no endpoint V5 /vehicles/{id}/associations/users.
   const pageSize = 20;
   const firstResponse = await fetchResource('vehicles', 1, undefined, pageSize);
   const reportedTotal = totalFrom(firstResponse);
@@ -99,7 +96,41 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
 
   const vehicles = [...vehiclesById.values()];
 
-  // Não fazer consultas individuais por veículo: usuários e dispositivos devem
-  // ser resolvidos pelos includes recebidos junto de cada registro da frota.
+  // A Softruck exige uma chamada separada para o histórico de usuários de cada
+  // veículo. Limitamos a concorrência para evitar rajadas e respeitar rate limits.
+  let nextIndex = 0;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= vehicles.length) return;
+      const vehicle = vehicles[index];
+      const id = softruckId(vehicle);
+      const associationPayload = await fetchResource('vehicle_users', 1, id, 5);
+      const associations = rowsFrom(associationPayload);
+      const users = associations
+        .map((association) => {
+          const relationships = association.relationships && typeof association.relationships === 'object'
+            ? association.relationships as Record<string, unknown>
+            : {};
+          const user = relationships.user;
+          if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
+          const userRecord = user as SoftruckRecord;
+          return {
+            ...userRecord,
+            association: {
+              id: association.id,
+              uuid: association.uuid,
+              deleted: association.deleted,
+              deleted_at: association.deleted_at,
+              created_at: association.created_at,
+            },
+          };
+        })
+        .filter((user): user is SoftruckRecord => user !== null);
+      vehicle.__users = users;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(2, vehicles.length) }, () => worker()));
+
   return { vehicles, totalCount: reportedTotal ?? vehicles.length };
 }
