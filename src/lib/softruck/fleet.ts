@@ -109,36 +109,54 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
         vehicle.__users = [];
         continue;
       }
-      try {
-        const associationPayload = await fetchResource('vehicle_users', 1, id, 5);
-        const associations = rowsFrom(associationPayload);
-        const users = associations
-          .map((association) => {
-            const relationships = association.relationships && typeof association.relationships === 'object'
-              ? association.relationships as Record<string, unknown>
-              : {};
-            const user = relationships.user;
-            if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
-            const userRecord = user as SoftruckRecord;
-            return {
-              ...userRecord,
-              association: {
-                id: association.id,
-                uuid: association.uuid,
-                deleted: association.deleted,
-                deleted_at: association.deleted_at,
-                created_at: association.created_at,
-              },
-            };
-          })
-          .filter((user): user is SoftruckRecord => user !== null);
-        vehicle.__users = users;
-      } catch (error) {
-        // Mantém user_names e os demais atributos já retornados pela V5.
+      const [userResult, deviceResult] = await Promise.allSettled([
+        fetchResource('vehicle_users', 1, id, 5),
+        fetchResource('vehicle_devices', 1, id, 5),
+      ]);
+
+      if (userResult.status === 'fulfilled') {
+        const associations = rowsFrom(userResult.value);
+        vehicle.__users = associations.flatMap((association) =>
+          relationRows(association, ['user', 'users']).map((user) => ({
+            ...user,
+            association: {
+              id: association.id,
+              uuid: association.uuid,
+              deleted: association.deleted,
+              deleted_at: association.deleted_at,
+              created_at: association.created_at,
+            },
+          }))
+        );
+      } else {
+        // Mantém user_names e os demais atributos retornados pela listagem V5.
         vehicle.__users = [];
         console.warn('Softruck user association unavailable; keeping vehicle data', {
           vehicleId: id,
-          message: error instanceof Error ? error.message : String(error),
+          message: userResult.reason instanceof Error ? userResult.reason.message : String(userResult.reason),
+        });
+      }
+
+      if (deviceResult.status === 'fulfilled') {
+        const associations = rowsFrom(deviceResult.value);
+        vehicle.__devices = associations.flatMap((association) =>
+          relationRows(association, ['device', 'devices']).map((device) => ({
+            ...device,
+            association: {
+              id: association.id,
+              uuid: association.uuid,
+              deleted: association.deleted,
+              deleted_at: association.deleted_at,
+              created_at: association.created_at,
+            },
+          }))
+        );
+      } else {
+        // A ausência de rastreador não invalida o veículo nem interrompe a frota.
+        vehicle.__devices = [];
+        console.warn('Softruck device association unavailable; keeping vehicle data', {
+          vehicleId: id,
+          message: deviceResult.reason instanceof Error ? deviceResult.reason.message : String(deviceResult.reason),
         });
       }
     }
