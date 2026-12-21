@@ -202,11 +202,15 @@ Deno.serve(async (req: Request) => {
         "&limit=" + String(limit) +
         "&attributes=*" +
         "&includes=last_gps" +
-        "&includes[enterprise]=name,cnpj" +
-        "&includes[devices]=name,imei,code" +
-        "&includes[tags]=*" +
         "&sort[plate]=1"
-      : query.toString();
+      : resource === "vehicle_users"
+        ? "q=" + encodeURIComponent(btoa(
+            "count=true&page=" + String(page) +
+            "&limit=" + String(limit) +
+            "&includes[user]=name,username,email,phone1,deleted_at" +
+            "&sort[created_at]=-1"
+          ))
+        : query.toString();
     const upstreamUrl = softruckBaseUrl + pathBuilder(id) +
       (upstreamQuery ? "?" + upstreamQuery : "");
     console.info("Softruck upstream request", JSON.stringify({
