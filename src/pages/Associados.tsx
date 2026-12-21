@@ -569,18 +569,13 @@ export function Associados() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-[1450px] w-full table-fixed text-sm">
+          <table className="min-w-[760px] w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                 <th className="text-left px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-8"></th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[240px]">Nome</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[190px]">CPF/CNPJ</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Telefone</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[180px]">Cidade</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[140px]">Plano</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[220px]">Veículos</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[220px]">Rastreadores</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[100px]">Equip.</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Pagamento</th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-20"></th>
               </tr>
@@ -588,7 +583,7 @@ export function Associados() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     {search ? 'Nenhum resultado para a busca.' : 'Nenhum associado cadastrado.'}
                   </td>
                 </tr>
@@ -596,44 +591,18 @@ export function Associados() {
                 filtered.map((row) => {
                   const isExpanded = expandedRows.has(row.id);
                   const hasRelations = row.rastreadores.length > 0 || row.veiculos.length > 0;
-                  const placas = row.veiculos.map((v) => v.placa).join(', ');
-                  const imeis = row.rastreadores.map((r) => r.imei).join(', ');
                   return (
                     <Fragment key={row.id}>
                       <tr
-                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors ${hasRelations ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50' : ''}`}
-                        onClick={() => hasRelations && toggleRow(row.id)}
+                        className="cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
+                        onClick={() => toggleRow(row.id)}
                       >
                         <td className="px-3 py-3 text-slate-400">
-                          {hasRelations && (isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />)}
+                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-900 dark:text-white break-words">{row.nome}</td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.cpf_cnpj || '-'}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.telefone || '-'}</td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                          {[row.cidade, row.estado].filter(Boolean).join('/') || '-'}
-                        </td>
                         <td className="px-4 py-3">{row.plano}</td>
-                        <td className="px-4 py-3">
-                          {row.veiculos.length > 0 ? (
-                            <span className="font-mono text-xs uppercase">{placas}</span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {row.rastreadores.length > 0 ? (
-                            <span className="font-mono text-xs">{imeis}</span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5">
-                            {equipIcon(row.status_equipamento)}
-                            <span className="text-xs text-slate-500">{row.rastreadores.length}</span>
-                          </div>
-                        </td>
                         <td className="px-4 py-3"><StatusBadge status={row.status_pagamento} /></td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1 justify-end">
@@ -642,10 +611,19 @@ export function Associados() {
                           </div>
                         </td>
                       </tr>
-                      {isExpanded && hasRelations && (
+                      {isExpanded && (
                         <tr className="bg-slate-50/75 dark:bg-slate-800/20">
                           <td></td>
-                          <td colSpan={10} className="px-4 py-4">
+                          <td colSpan={5} className="px-4 py-4">
+                            <div className="mb-4 grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-3">
+                              <div><span className="text-xs text-slate-500">CPF/CNPJ</span><p className="font-medium">{row.cpf_cnpj || 'Não informado'}</p></div>
+                              <div><span className="text-xs text-slate-500">Cidade</span><p className="font-medium">{[row.cidade, row.estado].filter(Boolean).join('/') || 'Não informada'}</p></div>
+                              <div><span className="text-xs text-slate-500">E-mail</span><p className="font-medium break-all">{row.email || 'Não informado'}</p></div>
+                              <div><span className="text-xs text-slate-500">Equipamento</span><p className="flex items-center gap-2 font-medium">{equipIcon(row.status_equipamento)}{row.status_equipamento.replace(/_/g, ' ')}</p></div>
+                              <div><span className="text-xs text-slate-500">Mensalidade</span><p className="font-medium">{formatCurrency(row.valor_mensalidade)}</p></div>
+                              <div><span className="text-xs text-slate-500">Data de cadastro</span><p className="font-medium">{formatDate(row.data_cadastro)}</p></div>
+                              {row.endereco && <div className="sm:col-span-2 lg:col-span-3"><span className="text-xs text-slate-500">Endereço</span><p className="font-medium">{row.endereco}</p></div>}
+                            </div>
                             <div className="grid gap-4 md:grid-cols-2">
                               <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
                                 <div className="flex items-center gap-2 mb-3">
