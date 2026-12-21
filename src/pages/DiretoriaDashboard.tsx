@@ -4,6 +4,7 @@ import {
   Wallet, Banknote, AlertTriangle, Activity, CalendarClock,
 } from 'lucide-react';
 import { loadDiretoriaData, type DiretoriaKPIs, type DiretoriaChartData } from '@/lib/insights';
+import type { Associado, Rastreador, FinanceiroRecord } from '@/types';
 import { MetricCard, LoadingSpinner, formatCurrency, StatusBadge } from '@/components/ui';
 import { CaseView } from '@/components/CaseView';
 import { ChartCard, GroupedBarChart, LineChart, DonutChart, HorizontalBarChart } from '@/components/Charts';
@@ -12,7 +13,7 @@ export function DiretoriaDashboard() {
   const [kpis, setKpis] = useState<DiretoriaKPIs | null>(null);
   const [charts, setCharts] = useState<DiretoriaChartData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [records, setRecords] = useState<{ customers: import('@/types').Associado[]; trackers: import('@/types').Rastreador[]; finance: import('@/types').FinanceiroRecord[] } | null>(null);
+  const [records, setRecords] = useState<{ customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } | null>(null);
   const [detailKey, setDetailKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,21 +59,21 @@ export function DiretoriaDashboard() {
   };
 
   const detailItems = (() => {
-    const customerRows = (items: typeof records.customers) => items.map((item) => ({
+    const customerRows = (items: Associado[]) => items.map((item) => ({
       id: item.id,
       name: item.nome,
       detail: [item.telefone, item.plano].filter(Boolean).join(' • ') || 'Sem informações adicionais',
       amount: formatCurrency(item.valor_mensalidade),
       status: item.status_pagamento,
     }));
-    const financeRows = (items: typeof records.finance) => items.map((item) => ({
+    const financeRows = (items: FinanceiroRecord[]) => items.map((item) => ({
       id: item.id,
       name: item.descricao || 'Cobrança',
       detail: [records.customers.find((customer) => customer.id === item.associado_id)?.nome, item.data_vencimento ? 'Vencimento: ' + new Date(item.data_vencimento + 'T00:00:00').toLocaleDateString('pt-BR') : 'Sem vencimento'].filter(Boolean).join(' • '),
       amount: formatCurrency(Number(item.valor)),
       status: item.status,
     }));
-    const trackerRows = (items: typeof records.trackers) => items.map((item) => ({
+    const trackerRows = (items: Rastreador[]) => items.map((item) => ({
       id: item.id,
       name: item.imei,
       detail: [item.modelo, item.veiculo_placa, records.customers.find((customer) => customer.id === item.associado_id)?.nome].filter(Boolean).join(' • ') || 'Sem vínculo informado',
