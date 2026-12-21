@@ -90,6 +90,8 @@ export function Tarefas() {
     }
   };
 
+  const today = new Date().toISOString().slice(0, 10);
+
   const filtered = tasks.filter((t) => {
     if (filterStatus !== 'all' && t.status !== filterStatus) return false;
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
@@ -98,7 +100,7 @@ export function Tarefas() {
     return true;
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+
   const overdue = tasks.filter((t) => t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today);
   const pending = tasks.filter((t) => t.status === 'pendente');
   const inProgress = tasks.filter((t) => t.status === 'em_andamento');
