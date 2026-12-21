@@ -158,17 +158,12 @@ Deno.serve(async (req: Request) => {
 
     if (resource === "vehicles") {
       // Reproduz a consulta V5 validada no painel da Softruck:
-      // /vehicles?count=true&page=1&limit=100&attributes=*&includes=last_gps
-      // Dispositivos e dados da empresa seguem os includes já usados na consulta validada.
+      // Consulta mínima da frota: os históricos de usuários são buscados
+      // separadamente em /vehicles/{id}/associations/users.
       query.set("count", "true");
       query.set("page", String(page));
       query.set("limit", String(limit));
       query.set("attributes", "*");
-      query.set("includes", "last_gps");
-      query.set("includes[enterprise]", "name,cnpj");
-      query.set("includes[devices]", "name,imei,code");
-      query.set("includes[tags]", "*");
-      query.set("sort[plate]", "1");
     }
 
     if (resource === "tracking") {
