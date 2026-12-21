@@ -30,6 +30,8 @@ export function Tarefas() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
 
   const load = async () => {
@@ -91,6 +93,8 @@ export function Tarefas() {
   const filtered = tasks.filter((t) => {
     if (filterStatus !== 'all' && t.status !== filterStatus) return false;
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
+    if (onlyOverdue && !(t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today)) return false;
+    if (onlyWithImpact && t.status === 'concluida') return false;
     return true;
   });
 
@@ -153,11 +157,11 @@ export function Tarefas() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <MetricCard label="Pendentes" value={pending.length} icon={Clock} accent="red" />
-        <MetricCard label="Em Andamento" value={inProgress.length} icon={ListTodo} accent="yellow" />
-        <MetricCard label="Concluídas" value={completed.length} icon={CheckCircle2} accent="green" />
-        <MetricCard label="Atrasadas" value={overdue.length} icon={AlertTriangle} accent="red" />
-        {canSeeFinancial && <MetricCard label="Impacto Total" value={formatCurrency(totalImpact)} icon={DollarSign} accent="orange" />}
+        <MetricCard label="Pendentes" value={pending.length} icon={Clock} accent="red" onClick={() => { setFilterStatus('pendente'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Em Andamento" value={inProgress.length} icon={ListTodo} accent="yellow" onClick={() => { setFilterStatus('em_andamento'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Concluídas" value={completed.length} icon={CheckCircle2} accent="green" onClick={() => { setFilterStatus('concluida'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Atrasadas" value={overdue.length} icon={AlertTriangle} accent="red" onClick={() => { setFilterStatus('all'); setFilterPriority('all'); setOnlyOverdue(true); setOnlyWithImpact(false); }} />
+        {canSeeFinancial && <MetricCard label="Impacto Total" value={formatCurrency(totalImpact)} icon={DollarSign} accent="orange" onClick={() => { setFilterStatus('all'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(true); }} />}
       </div>
 
       {/* Filters */}
