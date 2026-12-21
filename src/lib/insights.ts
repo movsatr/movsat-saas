@@ -160,8 +160,12 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   const paidInvoices = finance.filter((f) => f.status === 'pago');
   const avgTicket = paidInvoices.length > 0 ? revenueReceived / paidInvoices.length : 0;
 
-  const recovered = finance.filter((f) => f.status === 'pago' && f.data_pagamento).length;
-  const totalOverdue = finance.filter((f) => f.status === 'atrasado' || (f.status === 'pago' && f.data_pagamento)).length;
+  const recovered = finance.filter((f) =>
+    f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento
+  ).length;
+  const totalOverdue = finance.filter((f) =>
+    f.status === 'atrasado' || (f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento)
+  ).length;
   const recoveryRate = totalOverdue > 0 ? (recovered / totalOverdue) * 100 : 0;
 
   const lastMonth = new Date();
