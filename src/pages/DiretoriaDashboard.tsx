@@ -202,7 +202,7 @@ export function DiretoriaDashboard() {
       {/* Growth & customers */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <MetricCard label="Crescimento Mensal" value={`${kpis.growthVsLastMonth >= 0 ? '+' : ''}${kpis.growthVsLastMonth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={growthTrend === 'up' ? 'green' : 'red'} trendValue={`Meta: ${kpis.goals.growthTarget}%`} sublabel="Estimativa baseada na mensalidade dos clientes cadastrados antes do mês atual" onClick={() => setDetailKey('growthMonthly')} />
-        <MetricCard label="Crescimento anual" value={`${kpis.yearlyGrowth >= 0 ? '+' : ''}${kpis.yearlyGrowth.toFixed(1)}%`} icon={growthTrend === 'up' ? TrendingUp : TrendingDown} accent={kpis.yearlyGrowth >= 0 ? 'green' : 'red'} sublabel="Estimativa comparada à base de clientes cadastrada há mais de 12 meses" onClick={() => setDetailKey('growthYearly')} />
+        <MetricCard label="Crescimento anual" value={`${kpis.yearlyGrowth >= 0 ? '+' : ''}${kpis.yearlyGrowth.toFixed(1)}%`} icon={kpis.yearlyGrowth >= 0 ? TrendingUp : TrendingDown} accent={kpis.yearlyGrowth >= 0 ? 'green' : 'red'} sublabel="Estimativa comparada à base de clientes cadastrada há mais de 12 meses" onClick={() => setDetailKey('growthYearly')} />
         <MetricCard label="Clientes ativos" value={kpis.activeCustomers} icon={Users} accent="red" sublabel={`De ${kpis.totalCustomers} clientes cadastrados`} onClick={() => setDetailKey('activeCustomers')} />
         <MetricCard label="Rastreadores ativos" value={kpis.activeVehicles} icon={Truck} accent="red" sublabel={`De ${kpis.totalVehicles} rastreadores cadastrados`} onClick={() => setDetailKey('activeVehicles')} />
       </div>
