@@ -471,97 +471,6 @@ export function Associados() {
       />
 
 
-      {(role === 'administrador' || role === 'diretoria') && (
-        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Integração Softruck</h2>
-                <Badge color="green">frota completa</Badge>
-              </div>
-              <p className="mt-1 text-sm text-slate-500">Consulte os veículos e aproveite os usuários, rastreadores e IMEIs retornados para criar ou atualizar os vínculos correspondentes no MovSat.</p>
-            </div>
-            <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
-              {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
-            </Button>
-          </div>
-          {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
-          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando todas as páginas da frota Softruck…</p>}
-          {softruckLoaded && (
-            <>
-              <div className="mb-4 grid grid-cols-1 gap-3">
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-                  <p className="text-xs text-slate-500">Veículos carregados da Softruck</p>
-                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')} <span className="text-sm font-normal text-slate-500">de {(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</span></p>
-                </div>
-              </div>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
-                <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
-              </div>
-              <div className="mb-3 max-w-sm">
-                <input className="input" value={softruckSearch} onChange={(event) => setSoftruckSearch(event.target.value)} placeholder="Buscar placa, modelo ou titular na Softruck..." />
-              </div>
-              <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800">
-                    <tr>
-                      <th className="px-3 py-3">Placa</th>
-                      <th className="px-3 py-3">Veículo</th>
-                      <th className="px-3 py-3">Dispositivo</th>
-                      <th className="px-3 py-3">Titular / vínculo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {softruckVehicles
-                      .filter((vehicle) => {
-                        const plate = softruckPlate(vehicle);
-                        const model = softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name', 'description']);
-                        const holder = softruckLabel(vehicle, ['user_names']) || relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
-                        const query = softruckSearch.trim().toLowerCase();
-                        return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
-                      })
-                      .map((vehicle, index) => {
-                        const plate = softruckPlate(vehicle);
-                        const vehicleId = softruckId(vehicle);
-                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
-                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
-                        const linkedDevice = embeddedDevices[0];
-                        const linkedUser = embeddedUsers.length ? embeddedUsers[embeddedUsers.length - 1] : null;
-                        const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
-                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
-                        const enterprise = softruckLabel(vehicle, ['enterprise_name', 'enterprise', 'company_name', 'company']);
-                        return (
-                          <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
-                            <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
-                            <td className="px-3 py-3">
-                              <div className="font-medium">{[softruckLabel(vehicle, ['brand_name', 'brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
-                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type_name', 'type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
-                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'reference_code', 'registration_number']) || '—'}</div>
-                            </td>
-                            <td className="px-3 py-3">
-                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
-                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
-                            </td>
-                            <td className="px-3 py-3">
-                              <div className="text-xs text-slate-500">Último usuário vinculado na Softruck</div>
-                              <div>{holder || 'Usuário não retornado pela API'}</div>
-                              {enterprise && <div className="mt-1 text-xs text-slate-500">Empresa/frota: {enterprise}</div>}
-                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    {softruckVehicles.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o último da lista é usado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
-            </>
-          )}
-        </section>
-      )}
-
       {loadError && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">          <p className="text-sm text-red-700 dark:text-red-400">{loadError}</p>
           <Button variant="secondary" className="mt-2" onClick={loadData}>Tentar novamente</Button>
@@ -580,18 +489,13 @@ export function Associados() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-[1450px] w-full table-fixed text-sm">
+          <table className="min-w-[760px] w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                 <th className="text-left px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-8"></th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[240px]">Nome</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[190px]">CPF/CNPJ</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Telefone</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[180px]">Cidade</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[140px]">Plano</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[220px]">Veículos</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[220px]">Rastreadores</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[100px]">Equip.</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Pagamento</th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-20"></th>
               </tr>
@@ -599,52 +503,25 @@ export function Associados() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     {search ? 'Nenhum resultado para a busca.' : 'Nenhum associado cadastrado.'}
                   </td>
                 </tr>
               ) : (
                 filtered.map((row) => {
                   const isExpanded = expandedRows.has(row.id);
-                  const hasRelations = row.rastreadores.length > 0 || row.veiculos.length > 0;
-                  const placas = row.veiculos.map((v) => v.placa).join(', ');
-                  const imeis = row.rastreadores.map((r) => r.imei).join(', ');
                   return (
                     <Fragment key={row.id}>
                       <tr
-                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors ${hasRelations ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50' : ''}`}
-                        onClick={() => hasRelations && toggleRow(row.id)}
+                        className="cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
+                        onClick={() => toggleRow(row.id)}
                       >
                         <td className="px-3 py-3 text-slate-400">
-                          {hasRelations && (isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />)}
+                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-900 dark:text-white break-words">{row.nome}</td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.cpf_cnpj || '-'}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.telefone || '-'}</td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                          {[row.cidade, row.estado].filter(Boolean).join('/') || '-'}
-                        </td>
                         <td className="px-4 py-3">{row.plano}</td>
-                        <td className="px-4 py-3">
-                          {row.veiculos.length > 0 ? (
-                            <span className="font-mono text-xs uppercase">{placas}</span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {row.rastreadores.length > 0 ? (
-                            <span className="font-mono text-xs">{imeis}</span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5">
-                            {equipIcon(row.status_equipamento)}
-                            <span className="text-xs text-slate-500">{row.rastreadores.length}</span>
-                          </div>
-                        </td>
                         <td className="px-4 py-3"><StatusBadge status={row.status_pagamento} /></td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1 justify-end">
@@ -653,10 +530,19 @@ export function Associados() {
                           </div>
                         </td>
                       </tr>
-                      {isExpanded && hasRelations && (
+                      {isExpanded && (
                         <tr className="bg-slate-50/75 dark:bg-slate-800/20">
                           <td></td>
-                          <td colSpan={10} className="px-4 py-4">
+                          <td colSpan={5} className="px-4 py-4">
+                            <div className="mb-4 grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-3">
+                              <div><span className="text-xs text-slate-500">CPF/CNPJ</span><p className="font-medium">{row.cpf_cnpj || 'Não informado'}</p></div>
+                              <div><span className="text-xs text-slate-500">Cidade</span><p className="font-medium">{[row.cidade, row.estado].filter(Boolean).join('/') || 'Não informada'}</p></div>
+                              <div><span className="text-xs text-slate-500">E-mail</span><p className="font-medium break-all">{row.email || 'Não informado'}</p></div>
+                              <div><span className="text-xs text-slate-500">Equipamento</span><p className="flex items-center gap-2 font-medium">{equipIcon(row.status_equipamento)}{row.status_equipamento.replace(/_/g, ' ')}</p></div>
+                              <div><span className="text-xs text-slate-500">Mensalidade</span><p className="font-medium">{formatCurrency(row.valor_mensalidade)}</p></div>
+                              <div><span className="text-xs text-slate-500">Data de cadastro</span><p className="font-medium">{formatDate(row.data_cadastro)}</p></div>
+                              {row.endereco && <div className="sm:col-span-2 lg:col-span-3"><span className="text-xs text-slate-500">Endereço</span><p className="font-medium">{row.endereco}</p></div>}
+                            </div>
                             <div className="grid gap-4 md:grid-cols-2">
                               <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
                                 <div className="flex items-center gap-2 mb-3">
@@ -827,6 +713,104 @@ export function Associados() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {(role === 'administrador' || role === 'diretoria') && (
+        <details className="mt-8 rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Consulta Softruck</span>
+              <Badge color="green">frota completa</Badge>
+              {softruckLoaded && <span className="text-xs text-slate-500">{softruckVehicles.length.toLocaleString('pt-BR')} veículos</span>}
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          </summary>
+          <div className="border-t border-slate-100 px-3 py-3 dark:border-slate-800">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-500">Consulta e importação da frota Softruck.</p>
+              <Button variant="secondary" onClick={loadSoftruckFleet} disabled={softruckLoading}>
+              {softruckLoading ? 'Consultando Softruck…' : softruckLoaded ? 'Atualizar dados Softruck' : 'Consultar Softruck'}
+            </Button>
+          </div>
+          {softruckError && <p className="mb-3 text-sm text-red-600">{softruckError}</p>}
+          {softruckLoading && <p className="mb-3 text-sm text-slate-500">Consultando todas as páginas da frota Softruck…</p>}
+          {softruckLoaded && (
+            <>
+              <div className="mb-4 grid grid-cols-1 gap-3">
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500">Veículos carregados da Softruck</p>
+                  <p className="mt-1 text-xl font-semibold">{softruckVehicles.length.toLocaleString('pt-BR')} <span className="text-sm font-normal text-slate-500">de {(softruckTotalCount || softruckVehicles.length).toLocaleString('pt-BR')}</span></p>
+                </div>
+              </div>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
+                <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
+              </div>
+              <div className="mb-3 max-w-sm">
+                <input className="input" value={softruckSearch} onChange={(event) => setSoftruckSearch(event.target.value)} placeholder="Buscar placa, modelo ou titular na Softruck..." />
+              </div>
+              <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-3">Placa</th>
+                      <th className="px-3 py-3">Veículo</th>
+                      <th className="px-3 py-3">Dispositivo</th>
+                      <th className="px-3 py-3">Titular / vínculo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {softruckVehicles
+                      .filter((vehicle) => {
+                        const plate = softruckPlate(vehicle);
+                        const model = softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name', 'description']);
+                        const holder = softruckLabel(vehicle, ['user_names']) || relationRows(vehicle, ['__users', 'users', 'user', 'owners']).map((user) => softruckLabel(user, ['name', 'full_name', 'display_name', 'username'])).join(' ');
+                        const query = softruckSearch.trim().toLowerCase();
+                        return !query || [plate, model, holder].join(' ').toLowerCase().includes(query);
+                      })
+                      .map((vehicle, index) => {
+                        const plate = softruckPlate(vehicle);
+                        const vehicleId = softruckId(vehicle);
+                        const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
+                        const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
+                        const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
+                        const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
+                        const linkedDevice = embeddedDevices[0];
+                        const linkedUser = embeddedUsers.length ? embeddedUsers[embeddedUsers.length - 1] : null;
+                        const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
+                        const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
+                        const enterprise = softruckLabel(vehicle, ['enterprise_name', 'enterprise', 'company_name', 'company']);
+                        return (
+                          <tr key={vehicleId || (plate + '-' + index)} className="border-t border-slate-100 dark:border-slate-800">
+                            <td className="px-3 py-3 font-mono font-semibold">{plate || 'Placa não retornada'}</td>
+                            <td className="px-3 py-3">
+                              <div className="font-medium">{[softruckLabel(vehicle, ['brand_name', 'brand', 'assembler', 'manufacturer']), softruckLabel(vehicle, ['model_name', 'model', 'vehicle_model', 'name'])].filter(Boolean).join(' ') || 'Não informado'}</div>
+                              <div className="mt-1 text-xs text-slate-500">{[softruckLabel(vehicle, ['year', 'model_year', 'fabrication_year']), softruckLabel(vehicle, ['type_name', 'type', 'category']), softruckLabel(vehicle, ['color'])].filter(Boolean).join(' • ')}</div>
+                              <div className="mt-1 text-xs text-slate-500">Chassi/VIN: {softruckLabel(vehicle, ['vin', 'chassi', 'chassis']) || '—'} · Código: {softruckLabel(vehicle, ['code', 'reference_code', 'registration_number']) || '—'}</div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="font-mono text-xs">{tracker || 'Vínculo não retornado pela API'}</div>
+                              {linkedDevice && <div className="mt-1 text-xs text-slate-500">{softruckLabel(linkedDevice, ['name', 'code', 'batch'])}</div>}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="text-xs text-slate-500">Último usuário vinculado na Softruck</div>
+                              <div>{holder || 'Usuário não retornado pela API'}</div>
+                              {enterprise && <div className="mt-1 text-xs text-slate-500">Empresa/frota: {enterprise}</div>}
+                              {linkedUser && <div className="mt-1 text-xs text-slate-500">{[softruckLabel(linkedUser, ['cpf', 'document_number']), softruckLabel(linkedUser, ['email', 'phone1'])].filter(Boolean).join(' • ')}</div>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {softruckVehicles.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">A API não retornou veículos.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o último da lista é usado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
+            </>
+          )}
+          </div>
+        </details>
+      )}
+
     </div>
   );
 }
