@@ -108,6 +108,80 @@ export function Associados() {
     let linksUpdated = 0;
     let skipped = 0;
     try {
+      // Validação integral antes de qualquer gravação: o mesmo IMEI não pode
+      // aparecer em duas placas, nem uma placa pode receber dois IMEIs na mesma carga.
+      const plannedByImei = new Map<string, { imei: string; plate: string }>();
+      const plannedByPlate = new Map<string, { imei: string; plate: string }>();
+      for (const sourceVehicle of softruckVehicles) {
+        const plate = softruckPlate(sourceVehicle);
+        const attrs = asRecord(sourceVehicle.attributes);
+        const devices = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
+        const activeDevices = devices.filter((item) => {
+          const association = asRecord(item.association);
+          return association.deleted !== true && !association.deleted_at;
+        });
+        const device = activeDevices.sort((a, b) => {
+          const aDate = firstText(asRecord(a.association).created_at);
+          const bDate = firstText(asRecord(b.association).created_at);
+          return (bDate ? new Date(bDate).getTime() : 0) - (aDate ? new Date(aDate).getTime() : 0);
+        })[0] ?? null;
+        const deviceAttrs = asRecord(device?.attributes);
+        const imei = device
+          ? firstText(deviceAttrs.imei, deviceAttrs.serial, device.imei, device.serial, device.identifier, attrs.imei, sourceVehicle.imei)
+          : firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier);
+        const normalizedPlate = plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!normalizedPlate || !imei) continue;
+        const normalizedImei = imei.replace(/\s+/g, '');
+        const byImei = plannedByImei.get(normalizedImei);
+        if (byImei && byImei.plate !== normalizedPlate) {
+          throw new Error('IMEI ' + imei + ' aparece associado às placas ' + byImei.plate + ' e ' + normalizedPlate + '. Importação bloqueada para impedir reaproveitamento de equipamento.');
+        }
+        const byPlate = plannedByPlate.get(normalizedPlate);
+        if (byPlate && byPlate.imei !== normalizedImei) {
+          throw new Error('A placa ' + normalizedPlate + ' aparece com mais de um IMEI na Softruck. Importação bloqueada para evitar vínculo ambíguo.');
+        }
+        plannedByImei.set(normalizedImei, { imei: normalizedImei, plate: normalizedPlate });
+        plannedByPlate.set(normalizedPlate, { imei: normalizedImei, plate: normalizedPlate });
+      }
+
+      // Confere os vínculos já existentes no MovSat antes de começar a gravar.
+      const plannedImeis = [...plannedByImei.keys()];
+      const existingTrackers: { id: string; imei: string; veiculo_placa: string | null }[] = [];
+      for (let index = 0; index < plannedImeis.length; index += 100) {
+        const chunk = plannedImeis.slice(index, index + 100);
+        const { data: rows, error } = await supabase
+          .from('rastreadores')
+          .select('id, imei, veiculo_placa')
+          .in('imei', chunk);
+        if (error) throw error;
+        existingTrackers.push(...(rows ?? []));
+      }
+      const trackerByImei = new Map(existingTrackers.map((tracker) => [tracker.imei.replace(/\s+/g, ''), tracker]));
+      const trackerIds = existingTrackers.map((tracker) => tracker.id);
+      const existingLinks: { id: string; placa: string; rastreador_id: string | null }[] = [];
+      for (let index = 0; index < trackerIds.length; index += 100) {
+        const chunk = trackerIds.slice(index, index + 100);
+        const { data: rows, error } = await supabase
+          .from('veiculos')
+          .select('id, placa, rastreador_id')
+          .in('rastreador_id', chunk);
+        if (error) throw error;
+        existingLinks.push(...(rows ?? []));
+      }
+      for (const [imei, planned] of plannedByImei) {
+        const tracker = trackerByImei.get(imei);
+        const storedPlate = tracker?.veiculo_placa
+          ? tracker.veiculo_placa.toUpperCase().replace(/[^A-Z0-9]/g, '')
+          : '';
+        const linkedVehicle = existingLinks.find((vehicle) => vehicle.rastreador_id === tracker?.id);
+        const linkedPlate = linkedVehicle?.placa
+          ? linkedVehicle.placa.toUpperCase().replace(/[^A-Z0-9]/g, '')
+          : '';
+        if ((storedPlate && storedPlate !== planned.plate) || (linkedPlate && linkedPlate !== planned.plate)) {
+          throw new Error('O IMEI ' + planned.imei + ' já está vinculado à placa ' + (linkedPlate || storedPlate) + ' no MovSat. Nenhum dado foi importado.');
+        }
+      }
+
       for (const sourceVehicle of softruckVehicles) {
         const attrs = asRecord(sourceVehicle.attributes);
         const plate = softruckPlate(sourceVehicle);
@@ -117,7 +191,16 @@ export function Associados() {
         const year = Number(yearText);
         const color = firstText(attrs.color, sourceVehicle.color);
         const users = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
-        const selectedUser = users[0] ?? null;
+        const activeUsers = users.filter((item) => {
+          const association = asRecord(item.association);
+          return association.deleted !== true && !association.deleted_at;
+        });
+        activeUsers.sort((a, b) => {
+          const aDate = firstText(asRecord(a.association).created_at);
+          const bDate = firstText(asRecord(b.association).created_at);
+          return (bDate ? new Date(bDate).getTime() : 0) - (aDate ? new Date(aDate).getTime() : 0);
+        });
+        const selectedUser = activeUsers[0] ?? null;
         const userAttrs = asRecord(selectedUser?.attributes);
         const userName = selectedUser
           ? firstText(userAttrs.name, userAttrs.full_name, userAttrs.display_name, userAttrs.username, selectedUser.name, selectedUser.full_name, selectedUser.display_name, selectedUser.username)
@@ -158,7 +241,16 @@ export function Associados() {
         }
 
         const devices = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
-        const device = devices[0] ?? null;
+        const activeDevices = devices.filter((item) => {
+          const association = asRecord(item.association);
+          return association.deleted !== true && !association.deleted_at;
+        });
+        activeDevices.sort((a, b) => {
+          const aDate = firstText(asRecord(a.association).created_at);
+          const bDate = firstText(asRecord(b.association).created_at);
+          return (bDate ? new Date(bDate).getTime() : 0) - (aDate ? new Date(aDate).getTime() : 0);
+        });
+        const device = activeDevices[0] ?? null;
         const deviceAttrs = asRecord(device?.attributes);
         const imei = device
           ? firstText(deviceAttrs.imei, deviceAttrs.serial, device.imei, device.serial, device.identifier, attrs.imei, sourceVehicle.imei)
