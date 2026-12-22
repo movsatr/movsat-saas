@@ -34,8 +34,8 @@ test('Softruck vehicle relationships resolve included users and devices by ID', 
 test('Softruck fleet loads users from the dedicated V5 association endpoint', async () => {
   const fleet = await readFile(new URL('../src/lib/softruck/fleet.ts', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/softruck-v5-api/index.ts', import.meta.url), 'utf8');
-  assert.match(fleet, /fetchResource\('vehicle_users', 1, id, 5\)/);
-  assert.match(fleet, /fetchResource\('vehicle_devices', 1, id, 5\)/);
+  assert.match(fleet, /fetchResource\('vehicle_users', 1, id, 100\)/);
+  assert.match(fleet, /fetchResource\('vehicle_devices', 1, id, 100\)/);
   assert.match(fleet, /Promise\.allSettled/);
   assert.match(fleet, /while \(page <= 1000\)/);
   assert.doesNotMatch(fleet, /lastPageSize === pageSize/);
@@ -44,14 +44,23 @@ test('Softruck fleet loads users from the dedicated V5 association endpoint', as
   assert.ok(edge.includes('"&includes[user]=name,username,email,phone1,deleted_at"'));
   assert.ok(edge.includes('"&sort[created_at]=-1"'));
   assert.match(fleet, /if \(!id\) continue/);
-  assert.doesNotMatch(fleet, /Frota incompleta/);
+  assert.match(fleet, /reportedTotal !== null && vehicles.length !== reportedTotal/);
+  assert.match(fleet, /missingVehicleIds > 0/);
+  assert.match(fleet, /repetiu uma página/);
+  assert.doesNotMatch(fleet, /continuing with records already received/);
   assert.match(edge, /"&attributes=\*"/);
   assert.doesNotMatch(edge, /"&includes=last_gps"/);
   assert.doesNotMatch(edge, /"&includes\[devices\]=/);
   assert.doesNotMatch(edge, /"&includes\[enterprise\]=/);
 });
 
-test('Softruck import chooses the newest user association returned first by descending sort', async () => {
+test('Softruck import chooses the newest active user association', async () => {
   const page = await readFile(new URL('../src/pages/Associados.tsx', import.meta.url), 'utf8');
-  assert.match(page, /const selectedUser = users\[0\] \?\? null/);
+  assert.match(page, /const activeUsers = users\.filter/);
+  assert.match(page, /activeUsers\.sort\(\(a, b\) =>/);
+  assert.match(page, /const selectedUser = activeUsers\[0\] \?\? null/);
+  assert.match(page, /plannedByImei/);
+  assert.match(page, /plannedByPlate/);
+  assert.match(page, /existingLinks/);
+  assert.match(page, /já está vinculado à placa/);
 });
