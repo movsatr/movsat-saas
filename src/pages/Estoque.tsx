@@ -28,8 +28,7 @@ export function Estoque() {
   const { profile } = useAuth();
   const role = profile?.role;
   const canCreate = role === 'operador' || role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canEdit = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canChangeForm = creating ? canCreate : canEdit;
+  const canEdit = role === 'operador' || role === 'supervisor' || role === 'diretoria' || role === 'administrador';
   const canDelete = role === 'diretoria' || role === 'administrador';
 
   const [data, setData] = useState<EstoqueItem[]>([]);
@@ -38,6 +37,7 @@ export function Estoque() {
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EstoqueItem | null>(null);
   const [form, setForm] = useState<Partial<EstoqueItem>>({});
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'empty'>('all');
 
   const loadData = async () => {
     const { data: rows } = await supabase.from('estoque').select('*').order('nome');
@@ -66,7 +66,6 @@ export function Estoque() {
   };
 
   const handleSave = async () => {
-    if (!(creating ? canCreate : canEdit)) { toast.error('Você não tem permissão para esta operação.'); return; }
     if (!form.nome?.trim()) { toast.error('Nome é obrigatório'); return; }
     const payload: Record<string, unknown> = { ...form };
     delete payload.id;
@@ -99,6 +98,11 @@ export function Estoque() {
   const lowStockCount = data.filter((d) => d.quantidade <= d.quantidade_minima).length;
   const outOfStockCount = data.filter((d) => d.quantidade === 0).length;
   const totalValue = data.reduce((sum, d) => sum + d.quantidade * d.preco_unitario, 0);
+  const visibleData = stockFilter === 'low'
+    ? data.filter((item) => item.quantidade <= item.quantidade_minima)
+    : stockFilter === 'empty'
+      ? data.filter((item) => item.quantidade === 0)
+      : data;
 
   const columns: Column<EstoqueItem>[] = [
     { key: 'nome', header: 'Item', sortable: true, render: (r) => (
@@ -137,14 +141,14 @@ export function Estoque() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <MetricCard label="Total de Itens" value={data.length} icon={Package} accent="blue" />
-        <MetricCard label="Itens em Baixa" value={lowStockCount} icon={AlertTriangle} accent="yellow" />
-        <MetricCard label="Esgotados" value={outOfStockCount} icon={AlertTriangle} accent="red" />
-        <MetricCard label="Valor em Estoque" value={formatCurrency(totalValue)} icon={Package} accent="green" />
+        <MetricCard label="Total de Itens" value={data.length} icon={Package} accent="blue" onClick={() => setStockFilter('all')} />
+        <MetricCard label="Itens em Baixa" value={lowStockCount} icon={AlertTriangle} accent="yellow" onClick={() => setStockFilter('low')} />
+        <MetricCard label="Esgotados" value={outOfStockCount} icon={AlertTriangle} accent="red" onClick={() => setStockFilter('empty')} />
+        <MetricCard label="Valor em Estoque" value={formatCurrency(totalValue)} icon={Package} accent="green" onClick={() => setStockFilter('all')} />
       </div>
 
       <DataTable
-        data={data}
+        data={visibleData}
         columns={columns}
         searchKeys={['nome', 'fornecedor']}
         onRowClick={openEdit}
@@ -158,14 +162,14 @@ export function Estoque() {
         footer={
           <>
             <Button variant="secondary" onClick={closeDrawer}>Cancelar</Button>
-            {canChangeForm && <Button variant="primary" onClick={handleSave}>Salvar</Button>}
+            {canEdit && <Button variant="primary" onClick={handleSave}>Salvar</Button>}
           </>
         }
       >
         <div className="space-y-4">
           <div>
             <label className="label">Nome *</label>
-            <input className="input" disabled={!canChangeForm} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do item" />
+            <input className="input" disabled={!canEdit} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do item" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
