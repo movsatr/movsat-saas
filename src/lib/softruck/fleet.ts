@@ -62,6 +62,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     }
   };
 
+  let missingVehicleIds = firstRows.filter((vehicle) => !softruckId(vehicle)).length;
   addUniqueVehicles(firstRows);
   const pageFingerprints = new Set<string>([
     firstRows.map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle)).join('|'),
@@ -75,13 +76,13 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
     const pageResponse = await fetchResource('vehicles', page, undefined, pageSize);
     const pageRows = rowsFrom(pageResponse);
     if (pageRows.length === 0) break;
+    missingVehicleIds += pageRows.filter((vehicle) => !softruckId(vehicle)).length;
 
     const fingerprint = pageRows
       .map((vehicle) => softruckId(vehicle) || JSON.stringify(vehicle))
       .join('|');
     if (pageFingerprints.has(fingerprint)) {
-      console.warn('Softruck repeated page; stopping pagination without blocking imported records', { page });
-      break;
+      throw new Error('A Softruck repetiu uma página durante a consulta. A frota foi considerada incompleta e a importação foi bloqueada para evitar vínculos incorretos.');
     }
     pageFingerprints.add(fingerprint);
     addUniqueVehicles(pageRows);
@@ -89,10 +90,16 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
   }
 
   if (page > 1000) {
-    console.warn('Softruck pagination safety limit reached; continuing with records already received.');
+    throw new Error('A consulta Softruck ultrapassou o limite de segurança de páginas. A importação foi bloqueada porque a frota pode estar incompleta.');
   }
 
   const vehicles = [...vehiclesById.values()];
+  if (missingVehicleIds > 0) {
+    throw new Error('A Softruck retornou ' + missingVehicleIds + ' veículo(s) sem identificador. Nenhuma importação foi liberada.');
+  }
+  if (reportedTotal !== null && vehicles.length !== reportedTotal) {
+    throw new Error('Frota Softruck incompleta: API informou ' + reportedTotal + ' veículos, mas foram identificados ' + vehicles.length + '. Consulte novamente antes de importar.');
+  }
 
   // O nome do associado já vem em attributes.user_names. Buscamos o vínculo
   // detalhado somente quando há ID real para consultar; falhas nessa consulta
@@ -109,8 +116,8 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
         continue;
       }
       const [userResult, deviceResult] = await Promise.allSettled([
-        fetchResource('vehicle_users', 1, id, 5),
-        fetchResource('vehicle_devices', 1, id, 5),
+        fetchResource('vehicle_users', 1, id, 100),
+        fetchResource('vehicle_devices', 1, id, 100),
       ]);
 
       if (userResult.status === 'fulfilled') {
