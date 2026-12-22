@@ -31,6 +31,11 @@ export async function loadSupervisorData(): Promise<SupervisorData> {
     supabase.from('events').select('*').order('created_at', { ascending: false }).limit(20),
     supabase.from('tasks').select('*').order('deadline', { ascending: true }),
   ]);
+  const queryError = [osRes, trackerRes, custRes, stockRes, finRes, eventsRes, tasksRes]
+    .find((result) => result.error)?.error;
+  if (queryError) {
+    throw new Error('Falha ao carregar dados do painel de supervisão: ' + queryError.message);
+  }
 
   const allOS = (osRes.data || []) as unknown as (OrdemServico & { associado: { nome: string } })[];
   const overdueOS = allOS
