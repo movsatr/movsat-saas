@@ -330,9 +330,15 @@ export function Associados() {
         .select('payload').eq('cache_key', 'full_fleet').maybeSingle();
       if (!active || error || !cached?.payload) return;
       const snapshot = asRecord(cached.payload);
-      setSoftruckVehicles(Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : []);
-      setSoftruckTotalCount(Number(snapshot.count ?? (Array.isArray(snapshot.vehicles) ? snapshot.vehicles.length : 0)));
-      setSoftruckLoaded(true);
+      const cachedVehicles = Array.isArray(snapshot.vehicles) ? snapshot.vehicles.map(asRecord) : [];
+      const cachedCount = Number(snapshot.count ?? cachedVehicles.length);
+      if (cachedCount > 0 && cachedVehicles.length !== cachedCount) {
+        setSoftruckError('O cache salvo contém uma frota incompleta (' + cachedVehicles.length + ' de ' + cachedCount + '). Consulte a Softruck novamente antes de importar.');
+        return;
+      }
+      setSoftruckVehicles(cachedVehicles);
+      setSoftruckTotalCount(cachedCount || cachedVehicles.length);
+      setSoftruckLoaded(cachedVehicles.length > 0 && cachedVehicles.length === (cachedCount || cachedVehicles.length));
     })();
     return () => { active = false; };
   }, [role]);
