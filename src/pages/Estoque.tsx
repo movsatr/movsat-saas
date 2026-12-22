@@ -29,7 +29,6 @@ export function Estoque() {
   const role = profile?.role;
   const canCreate = role === 'operador' || role === 'supervisor' || role === 'diretoria' || role === 'administrador';
   const canEdit = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canChangeForm = creating ? canCreate : canEdit;
   const canDelete = role === 'diretoria' || role === 'administrador';
 
   const [data, setData] = useState<EstoqueItem[]>([]);
@@ -39,6 +38,7 @@ export function Estoque() {
   const [deleteTarget, setDeleteTarget] = useState<EstoqueItem | null>(null);
   const [form, setForm] = useState<Partial<EstoqueItem>>({});
   const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'empty'>('all');
+  const canChangeForm = creating ? canCreate : canEdit;
 
   const loadData = async () => {
     const { data: rows } = await supabase.from('estoque').select('*').order('nome');
@@ -176,7 +176,7 @@ export function Estoque() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="label">Categoria</label>
-              <select className="input" disabled={!canEdit} value={form.categoria ?? 'rastreador'} onChange={(e) => setForm({ ...form, categoria: e.target.value as EstoqueItem['categoria'] })}>
+              <select className="input" disabled={!canChangeForm} value={form.categoria ?? 'rastreador'} onChange={(e) => setForm({ ...form, categoria: e.target.value as EstoqueItem['categoria'] })}>
                 <option value="rastreador">Rastreador</option>
                 <option value="acessorio">Acessório</option>
                 <option value="simcard">SIM Card</option>
