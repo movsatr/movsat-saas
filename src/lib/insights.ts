@@ -131,12 +131,17 @@ export interface DiretoriaChartData {
   cashFlowction: { month: string; tado: number; realizado: number }[];
 }
 
-export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData }> {
+export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData; records: { customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } }> {
   const [custRes, trackerRes, finRes] = await Promise.all([
     supabase.from('associados').select('*'),
     supabase.from('rastreadores').select('*'),
     supabase.from('financeiro').select('*'),
   ]);
+
+  const queryError = custRes.error || trackerRes.error || finRes.error;
+  if (queryError) {
+    throw new Error(`Falha ao consultar os dados do dashboard: ${queryError.message}`);
+  }
 
   const customers = (custRes.data || []) as Associado[];
   const trackers = (trackerRes.data || []) as Rastreador[];
@@ -160,8 +165,12 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   const paidInvoices = finance.filter((f) => f.status === 'pago');
   const avgTicket = paidInvoices.length > 0 ? revenueReceived / paidInvoices.length : 0;
 
-  const recovered = finance.filter((f) => f.status === 'pago' && f.data_pagamento).length;
-  const totalOverdue = finance.filter((f) => f.status === 'atrasado' || (f.status === 'pago' && f.data_pagamento)).length;
+  const recovered = finance.filter((f) =>
+    f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento
+  ).length;
+  const totalOverdue = finance.filter((f) =>
+    f.status === 'atrasado' || (f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento)
+  ).length;
   const recoveryRate = totalOverdue > 0 ? (recovered / totalOverdue) * 100 : 0;
 
   const lastMonth = new Date();
@@ -327,5 +336,6 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
       revenueEvolution, churnEvolution, customerGrowth,
       revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlowction,
     },
+    records: { customers, trackers, finance },
   };
 }
