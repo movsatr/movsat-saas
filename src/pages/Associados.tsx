@@ -188,6 +188,39 @@ export function Associados() {
         }
       }
 
+      // Também impede que uma importação substitua silenciosamente o rastreador
+      // que já está instalado em um veículo do MovSat. Trocas físicas devem
+      // passar pelo fluxo de OS, que atualiza os dois lados do vínculo.
+      const existingVehiclesByPlate = new Map<string, { id: string; placa: string; rastreador_id: string | null }>();
+      for (let page = 0; page < 100; page += 1) {
+        const { data: rows, error } = await supabase
+          .from('veiculos')
+          .select('id, placa, rastreador_id')
+          .order('id')
+          .range(page * 1000, page * 1000 + 999);
+        if (error) throw error;
+        for (const vehicle of rows ?? []) {
+          const normalizedPlate = vehicle.placa.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (!normalizedPlate) continue;
+          if (existingVehiclesByPlate.has(normalizedPlate)) {
+            throw new Error('Há placas duplicadas no cadastro do MovSat (' + normalizedPlate + '). Resolva a duplicidade antes de importar a frota.');
+          }
+          existingVehiclesByPlate.set(normalizedPlate, vehicle);
+        }
+        if (!rows || rows.length < 1000) break;
+        if (page === 99) {
+          throw new Error('O cadastro local de veículos ultrapassou o limite de conferência. Importação bloqueada para evitar vínculos incorretos.');
+        }
+      }
+      for (const planned of plannedByPlate.values()) {
+        const existingVehicle = existingVehiclesByPlate.get(planned.plate);
+        if (!existingVehicle?.rastreador_id) continue;
+        const incomingTracker = trackerByImei.get(planned.imei);
+        if (!incomingTracker || incomingTracker.id !== existingVehicle.rastreador_id) {
+          throw new Error('A placa ' + planned.plate + ' já possui outro rastreador vinculado no MovSat. Faça a troca por uma OS antes de importar o novo equipamento.');
+        }
+      }
+
       for (const sourceVehicle of softruckVehicles) {
         const attrs = asRecord(sourceVehicle.attributes);
         const plate = softruckPlate(sourceVehicle);
