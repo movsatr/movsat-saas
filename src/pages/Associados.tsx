@@ -772,10 +772,24 @@ export function Associados() {
                         const vehicleId = softruckId(vehicle);
                         const embeddedDevices = relationRows(vehicle, ['__devices', 'devices', 'device']);
                         const embeddedUsers = relationRows(vehicle, ['__users', 'users', 'user', 'owners']);
-                        const deviceId = firstText(vehicle.device_id, vehicle.deviceId, vehicle.main_device_id);
-                        const userId = firstText(vehicle.user_id, vehicle.userId, vehicle.owner_id);
-                        const linkedDevice = embeddedDevices[0];
-                        const linkedUser = embeddedUsers.length ? embeddedUsers[embeddedUsers.length - 1] : null;
+                        const activeDevices = embeddedDevices.filter((item) => {
+                          const association = asRecord(item.association);
+                          return association.deleted !== true && !association.deleted_at;
+                        }).sort((a, b) => {
+                          const aDate = firstText(asRecord(a.association).created_at);
+                          const bDate = firstText(asRecord(b.association).created_at);
+                          return (bDate ? new Date(bDate).getTime() : 0) - (aDate ? new Date(aDate).getTime() : 0);
+                        });
+                        const activeUsers = embeddedUsers.filter((item) => {
+                          const association = asRecord(item.association);
+                          return association.deleted !== true && !association.deleted_at;
+                        }).sort((a, b) => {
+                          const aDate = firstText(asRecord(a.association).created_at);
+                          const bDate = firstText(asRecord(b.association).created_at);
+                          return (bDate ? new Date(bDate).getTime() : 0) - (aDate ? new Date(aDate).getTime() : 0);
+                        });
+                        const linkedDevice = activeDevices[0] ?? null;
+                        const linkedUser = activeUsers[0] ?? null;
                         const tracker = linkedDevice ? softruckLabel(linkedDevice, ['imei', 'serial', 'identifier', 'code', 'name', 'device_id']) : firstText(vehicle.imei, vehicle.serial, vehicle.identifier);
                         const holder = linkedUser ? softruckLabel(linkedUser, ['name', 'full_name', 'display_name', 'username']) : softruckLabel(vehicle, ['user_names', 'user_name', 'owner_name', 'holder_name']);
                         const enterprise = softruckLabel(vehicle, ['enterprise_name', 'enterprise', 'company_name', 'company']);
@@ -804,7 +818,7 @@ export function Associados() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o último da lista é usado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
+              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o vínculo ativo mais recente é considerado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
             </>
           )}
           </div>
