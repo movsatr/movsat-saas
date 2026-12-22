@@ -28,7 +28,8 @@ export function Estoque() {
   const { profile } = useAuth();
   const role = profile?.role;
   const canCreate = role === 'operador' || role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canEdit = role === 'operador' || role === 'supervisor' || role === 'diretoria' || role === 'administrador';
+  const canEdit = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
+  const canChangeForm = creating ? canCreate : canEdit;
   const canDelete = role === 'diretoria' || role === 'administrador';
 
   const [data, setData] = useState<EstoqueItem[]>([]);
@@ -66,6 +67,7 @@ export function Estoque() {
   };
 
   const handleSave = async () => {
+    if (!(creating ? canCreate : canEdit)) { toast.error('Você não tem permissão para esta operação.'); return; }
     if (!form.nome?.trim()) { toast.error('Nome é obrigatório'); return; }
     const payload: Record<string, unknown> = { ...form };
     delete payload.id;
@@ -162,14 +164,14 @@ export function Estoque() {
         footer={
           <>
             <Button variant="secondary" onClick={closeDrawer}>Cancelar</Button>
-            {canEdit && <Button variant="primary" onClick={handleSave}>Salvar</Button>}
+            {canChangeForm && <Button variant="primary" onClick={handleSave}>Salvar</Button>}
           </>
         }
       >
         <div className="space-y-4">
           <div>
             <label className="label">Nome *</label>
-            <input className="input" disabled={!canEdit} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do item" />
+            <input className="input" disabled={!canChangeForm} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do item" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
