@@ -18,8 +18,7 @@ import type { Task, Associado, OrdemServico, Rastreador } from '@/types';
 export function Tarefas() {
   const { profile } = useAuth();
   const role = profile?.role;
-  const canManageTasks = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canCreate = canManageTasks;
+  const canCreate = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
   const canSeeFinancial = role === 'diretoria' || role === 'administrador';
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -31,6 +30,8 @@ export function Tarefas() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
 
   const load = async () => {
@@ -51,7 +52,6 @@ export function Tarefas() {
   useEffect(() => { load(); }, []);
 
   const handleSave = async () => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     if (!form.title) { toast.error('Título é obrigatório'); return; }
     const payload = {
       title: form.title,
@@ -82,7 +82,6 @@ export function Tarefas() {
   };
 
   const updateStatus = async (task: Task, status: Task['status']) => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     const { error } = await supabase.from('tasks').update({ status }).eq('id', task.id);
     if (error) toast.error(friendlyError(error, 'tarefas'));
     else {
@@ -91,13 +90,17 @@ export function Tarefas() {
     }
   };
 
+  const today = new Date().toISOString().slice(0, 10);
+
   const filtered = tasks.filter((t) => {
     if (filterStatus !== 'all' && t.status !== filterStatus) return false;
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
+    if (onlyOverdue && !(t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today)) return false;
+    if (onlyWithImpact && (t.status === 'concluida' || Number(t.financial_impact) === 0)) return false;
     return true;
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+
   const overdue = tasks.filter((t) => t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today);
   const pending = tasks.filter((t) => t.status === 'pendente');
   const inProgress = tasks.filter((t) => t.status === 'em_andamento');
@@ -130,16 +133,14 @@ export function Tarefas() {
       key: 'actions', header: 'Ações',
       render: (t) => (
         <div className="flex items-center gap-1">
-          {canManageTasks && t.status !== 'concluida' && t.status !== 'cancelada' && (
+          {t.status !== 'concluida' && t.status !== 'cancelada' && (
             <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => updateStatus(t, 'concluida')}>
               <CheckCircle2 className="w-3.5 h-3.5" /> Concluir
             </Button>
           )}
-          {canManageTasks && (
-            <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          )}
+          <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
         </div>
       ),
     },
@@ -158,11 +159,11 @@ export function Tarefas() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <MetricCard label="Pendentes" value={pending.length} icon={Clock} accent="red" />
-        <MetricCard label="Em Andamento" value={inProgress.length} icon={ListTodo} accent="yellow" />
-        <MetricCard label="Concluídas" value={completed.length} icon={CheckCircle2} accent="green" />
-        <MetricCard label="Atrasadas" value={overdue.length} icon={AlertTriangle} accent="red" />
-        {canSeeFinancial && <MetricCard label="Impacto Total" value={formatCurrency(totalImpact)} icon={DollarSign} accent="orange" />}
+        <MetricCard label="Pendentes" value={pending.length} icon={Clock} accent="red" onClick={() => { setFilterStatus('pendente'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Em Andamento" value={inProgress.length} icon={ListTodo} accent="yellow" onClick={() => { setFilterStatus('em_andamento'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Concluídas" value={completed.length} icon={CheckCircle2} accent="green" onClick={() => { setFilterStatus('concluida'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(false); }} />
+        <MetricCard label="Atrasadas" value={overdue.length} icon={AlertTriangle} accent="red" onClick={() => { setFilterStatus('all'); setFilterPriority('all'); setOnlyOverdue(true); setOnlyWithImpact(false); }} />
+        {canSeeFinancial && <MetricCard label="Impacto Total" value={formatCurrency(totalImpact)} icon={DollarSign} accent="orange" onClick={() => { setFilterStatus('all'); setFilterPriority('all'); setOnlyOverdue(false); setOnlyWithImpact(true); }} />}
       </div>
 
       {/* Filters */}
