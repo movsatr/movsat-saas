@@ -82,6 +82,16 @@ export function OrdensServico() {
   };
 
   const handleSave = async () => {
+    if (editing?.status === 'concluida' && (
+      form.status !== editing.status ||
+      form.tipo !== editing.tipo ||
+      form.associado_id !== editing.associado_id ||
+      form.rastreador_id !== editing.rastreador_id ||
+      form.veiculo_id !== editing.veiculo_id
+    )) {
+      toast.error('Uma OS concluída não pode ter seus vínculos ou status alterados. Abra uma nova OS para corrigir a instalação ou remoção.');
+      return;
+    }
     if (!form.numero?.trim()) { toast.error('Número da OS é obrigatório'); return; }
     if (!form.associado_id) { toast.error('Selecione um associado'); return; }
     if ((form.tipo === 'instalacao' || form.tipo === 'remocao') && !form.rastreador_id) { toast.error('Selecione um rastreador para esta operação'); return; }
