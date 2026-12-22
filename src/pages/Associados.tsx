@@ -69,6 +69,9 @@ export function Associados() {
   const loadSoftruckFleet = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
     setSoftruckLoading(true);
+    setSoftruckLoaded(false);
+    setSoftruckVehicles([]);
+    setSoftruckTotalCount(0);
     setSoftruckError(null);
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -100,7 +103,10 @@ export function Associados() {
 
   const importSoftruckData = async () => {
     if (role !== 'administrador' && role !== 'diretoria') return;
-    if (!softruckVehicles.length) return;
+    if (!softruckLoaded || !softruckVehicles.length || (softruckTotalCount > 0 && softruckVehicles.length !== softruckTotalCount)) {
+      toast.error('Consulte novamente a frota completa da Softruck antes de importar.');
+      return;
+    }
     setSoftruckLoading(true);
     let associatesCreated = 0;
     let trackersCreated = 0;
@@ -719,7 +725,7 @@ export function Associados() {
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 items-center gap-2">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Consulta Softruck</span>
-              <Badge color="green">frota completa</Badge>
+              {softruckLoaded && softruckVehicles.length === softruckTotalCount && <Badge color="green">frota completa</Badge>}
               {softruckLoaded && <span className="text-xs text-slate-500">{softruckVehicles.length.toLocaleString('pt-BR')} veículos</span>}
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
@@ -742,7 +748,7 @@ export function Associados() {
                 </div>
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading}>Aproveitar dados no MovSat</Button>
+                <Button variant="primary" onClick={importSoftruckData} disabled={softruckLoading || !softruckLoaded || !softruckVehicles.length || softruckVehicles.length !== softruckTotalCount}>Aproveitar dados no MovSat</Button>
                 <span className="text-xs text-slate-500">Usa somente a frota completa consultada.</span>
               </div>
               <div className="mb-3 max-w-sm">
