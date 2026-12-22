@@ -173,9 +173,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   const recovered = finance.filter((f) =>
     f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento
   ).length;
-  const totalOverdue = finance.filter((f) =>
-    f.status === 'atrasado' || (f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento)
-  ).length;
+  const totalOverdue = overdueInvoices.length + recovered;
   const recoveryRate = totalOverdue > 0 ? (recovered / totalOverdue) * 100 : 0;
 
   const currentMonthBoundary = new Date();
