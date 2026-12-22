@@ -62,6 +62,8 @@ test('Softruck import chooses the newest active user association', async () => {
   assert.match(page, /plannedByImei/);
   assert.match(page, /plannedByPlate/);
   assert.match(page, /existingLinks/);
+  assert.match(page, /existingVehiclesByPlate/);
+  assert.match(page, /já possui outro rastreador vinculado no MovSat/);
   assert.match(page, /já está vinculado à placa/);
   assert.match(page, /!softruckLoaded \|\| !softruckVehicles\.length/);
   assert.match(page, /cachedVehicles\.length !== cachedCount/);
