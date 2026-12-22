@@ -157,23 +157,12 @@ Deno.serve(async (req: Request) => {
     query.set("limit", String(limit));
 
     if (resource === "vehicles") {
-      // A tela oficial da Softruck envia os filtros dentro de "q" em Base64.
-      // Manter a rota sem barra final: /api/v5/vehicles.
-      const vehicleQuery = new URLSearchParams();
-      vehicleQuery.set("count", "true");
-      vehicleQuery.set("page", String(page));
-      vehicleQuery.set("limit", String(limit));
-      vehicleQuery.set("attributes", "*");
-      vehicleQuery.set("includes[last_gps]", "*");
-      vehicleQuery.set("includes[enterprise]", "name,cnpj");
-      vehicleQuery.set("includes[devices]", "name,imei,code");
-      vehicleQuery.set("includes[tags]", "*");
-      vehicleQuery.set("sort[plate]", "1");
-      query.delete("page");
-      query.delete("limit");
-      // A Softruck V5 envia os filtros com colchetes literais dentro do valor Base64.
-      // Normalizar antes do btoa para reproduzir o formato usado pelo painel oficial.
-      query.set("q", btoa(decodeURIComponent(vehicleQuery.toString())));
+      // Consulta mínima aceita pela validação da rota V5.
+      // Relações de usuários são consultadas separadamente por veículo.
+      query.set("count", "true");
+      query.set("page", String(page));
+      query.set("limit", String(limit));
+      query.set("attributes", "*");
     }
 
     if (resource === "tracking") {
@@ -199,8 +188,33 @@ Deno.serve(async (req: Request) => {
       query.set("filters[date][lte]", end.replaceAll("-", ""));
     }
 
-    const upstreamUrl = new URL(softruckBaseUrl + pathBuilder(id));
-    for (const [key, value] of query) upstreamUrl.searchParams.set(key, value);
+    // A listagem V5 usa a query literal validada no painel da Softruck.
+    // Não serializar com URLSearchParams: ele transforma os colchetes dos
+    // parâmetros aninhados em %5B/%5D, diferente da URL de referência validada.
+    const upstreamQuery = resource === "vehicles"
+      // A V5 encapsula os filtros em q (Base64), como comprovado no F12
+      // de /vehicles/{id}/associations/users.
+      ? "q=" + encodeURIComponent(btoa(
+          "count=true&page=" + String(page) +
+          "&limit=" + String(limit) +
+          "&attributes=*"
+        ))
+      : resource === "vehicle_users"
+        ? "q=" + encodeURIComponent(btoa(
+            "count=true&page=" + String(page) +
+            "&limit=" + String(limit) +
+            "&includes[user]=name,username,email,phone1,deleted_at" +
+            "&sort[created_at]=-1"
+          ))
+        : query.toString();
+    const upstreamUrl = softruckBaseUrl + pathBuilder(id) +
+      (upstreamQuery ? "?" + upstreamQuery : "");
+    console.info("Softruck upstream request", JSON.stringify({
+      resource,
+      method: "GET",
+      path: pathBuilder(id),
+      query: upstreamQuery,
+    }));
 
     let upstream: Response;
     try {
@@ -244,6 +258,8 @@ Deno.serve(async (req: Request) => {
         resource,
         upstream_status: upstream.status,
         upstream_detail: upstreamDetail,
+        upstream_path: pathBuilder(id),
+        upstream_query: upstreamQuery,
         hint: upstream.status === 401 || upstream.status === 403
           ? "A autenticação V5 foi recusada. Confira o usuário e a senha configurados nos Secrets da função."
           : undefined,
@@ -265,7 +281,7 @@ Deno.serve(async (req: Request) => {
       source: "softruck_api_v5_login",
       resource,
       endpoint: pathBuilder(id),
-      query: { page: page - 1, limit },
+      query: { page, limit },
       data,
     });
   } catch (error) {

@@ -158,6 +158,7 @@ export function SupervisorDashboard() {
   const [filter, setFilter] = useState<ActionCategory | 'all'>('all');
   const [resolveTarget, setResolveTarget] = useState<ActionCard | null>(null);
   const [resolution, setResolution] = useState('');
+  const [riskOpen, setRiskOpen] = useState(false);
 
   useEffect(() => {
     loadSupervisorData().then((d) => { setData(d); setLoading(false); });
@@ -212,16 +213,17 @@ export function SupervisorDashboard() {
     <div className="space-y-5">
       {/* Compact summary — counts only, except Inadimplência em Risco (count + total) */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <MetricCard label="Tarefas" value={data.tasksToday.length} icon={ListTodo} accent="red" />
-        <MetricCard label="OS Atrasadas" value={data.overdueOS.length} icon={Wrench} accent="red" />
-        <MetricCard label="Offline" value={data.offlineTrackers.length} icon={WifiOff} accent="orange" />
-        <MetricCard label="Estoque Baixo" value={data.lowStock.length} icon={Package} accent="yellow" />
+        <MetricCard label="Tarefas" value={data.tasksToday.length} icon={ListTodo} accent="red" onClick={() => setFilter('tasks_today')} />
+        <MetricCard label="OS Atrasadas" value={data.overdueOS.length} icon={Wrench} accent="red" onClick={() => setFilter('overdue_os')} />
+        <MetricCard label="Offline" value={data.offlineTrackers.length} icon={WifiOff} accent="orange" onClick={() => setFilter('offline_trackers')} />
+        <MetricCard label="Estoque Baixo" value={data.lowStock.length} icon={Package} accent="yellow" onClick={() => setFilter('low_stock')} />
         <MetricCard
           label="Inadimplência em Risco"
           value={inadimplenciaCount}
           icon={TrendingDown}
           accent="red"
           sublabel={formatCurrency(data.revenueAtRisk)}
+          onClick={() => setRiskOpen(true)}
         />
       </div>
 
@@ -294,6 +296,30 @@ export function SupervisorDashboard() {
           })}
         </div>
       )}
+
+      <CaseView open={riskOpen} title="Associados com pagamento em atraso" onClose={() => setRiskOpen(false)}>
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500">{data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').length.toLocaleString('pt-BR')} associados considerados neste indicador.</p>
+          {data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').length === 0 ? (
+            <EmptyState message="Nenhum associado com pagamento em atraso." icon={CheckCircle2} />
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+              {data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').map((customer) => (
+                <div key={customer.id} className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-slate-800">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{customer.nome}</p>
+                    <p className="text-xs text-slate-500">{customer.telefone || 'Sem telefone cadastrado'}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <Badge color={customer.status_pagamento === 'inadimplente' ? 'red' : 'yellow'}>{customer.status_pagamento === 'inadimplente' ? 'Inadimplente' : 'Atrasado'}</Badge>
+                    <p className="mt-1 text-xs text-slate-500">{formatCurrency(customer.valor_mensalidade)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </CaseView>
 
       {/* Resolve drawer */}
       <CaseView

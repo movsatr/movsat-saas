@@ -3,6 +3,7 @@ import { CheckCircle2, AlertTriangle, XCircle, TrendingDown, RefreshCw } from 'l
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { InsightCard } from '@/components/InsightCard';
+import { CaseView } from '@/components/CaseView';
 import { MetricCard, LoadingSpinner, formatCurrency, StatusBadge } from '@/components/ui';
 import type { Associado, Rastreador } from '@/types';
 
@@ -24,6 +25,7 @@ export function Inteligencia() {
   const [loading, setLoading] = useState(true);
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [rastreadores, setRastreadores] = useState<Rastreador[]>([]);
+  const [selectedMetric, setSelectedMetric] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -116,10 +118,10 @@ export function Inteligencia() {
 
       {/* Summary metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="Total de Clientes" value={totalCustomers} accent="blue" icon={CheckCircle2} />
-        <MetricCard label="Clientes Pagantes" value={payingCount} accent="green" icon={CheckCircle2} sublabel={`${totalCustomers ? ((payingCount / totalCustomers) * 100).toFixed(0) : 0}% do total`} />
-        <MetricCard label="Inadimplentes" value={defaulterCount} accent="red" icon={XCircle} sublabel={`${totalCustomers ? ((defaulterCount / totalCustomers) * 100).toFixed(0) : 0}% do total`} />
-        <MetricCard label="Com Equipamento" value={withEquipment} accent="blue" icon={CheckCircle2} />
+        <MetricCard label="Total de Clientes" value={totalCustomers} accent="blue" icon={CheckCircle2} onClick={() => setSelectedMetric('all')} />
+        <MetricCard label="Clientes Pagantes" value={payingCount} accent="green" icon={CheckCircle2} sublabel={`${totalCustomers ? ((payingCount / totalCustomers) * 100).toFixed(0) : 0}% do total`} onClick={() => setSelectedMetric('paying')} />
+        <MetricCard label="Inadimplentes" value={defaulterCount} accent="red" icon={XCircle} sublabel={`${totalCustomers ? ((defaulterCount / totalCustomers) * 100).toFixed(0) : 0}% do total`} onClick={() => setSelectedMetric('defaulters')} />
+        <MetricCard label="Com Equipamento" value={withEquipment} accent="blue" icon={CheckCircle2} onClick={() => setSelectedMetric('equipment')} />
       </div>
 
       {/* Financial opportunity metrics */}
@@ -131,6 +133,7 @@ export function Inteligencia() {
             accent="red"
             icon={TrendingDown}
             sublabel="Pagantes com equipamento com problema"
+            onClick={() => setSelectedMetric('risk')}
           />
           <MetricCard
             label="Oportunidade de Recuperação"
@@ -138,6 +141,7 @@ export function Inteligencia() {
             accent="orange"
             icon={RefreshCw}
             sublabel="Inadimplentes com equipamento instalado"
+            onClick={() => setSelectedMetric('recovery')}
           />
         </div>
       )}
@@ -230,6 +234,45 @@ export function Inteligencia() {
           </div>
         </InsightCard>
       </div>
+
+      <CaseView
+        open={!!selectedMetric}
+        title={selectedMetric === 'all' ? 'Todos os associados' : selectedMetric === 'paying' ? 'Clientes pagantes' : selectedMetric === 'defaulters' ? 'Clientes inadimplentes' : selectedMetric === 'equipment' ? 'Clientes com equipamento' : selectedMetric === 'risk' ? 'Pagantes com equipamento com problema' : 'Inadimplentes com equipamento instalado'}
+        onClose={() => setSelectedMetric(null)}
+      >
+        {(() => {
+          const members = selectedMetric === 'all' ? enriched
+            : selectedMetric === 'paying' ? enriched.filter(isPaying)
+            : selectedMetric === 'defaulters' ? enriched.filter(isDefaulter)
+            : selectedMetric === 'equipment' ? enriched.filter((member) => member.trackerCount > 0)
+            : selectedMetric === 'risk' ? urgent.members
+            : selectedMetric === 'recovery' ? [...cutCandidates.members, ...critical.members]
+            : [];
+          return (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">{members.length.toLocaleString('pt-BR')} associados neste indicador.</p>
+              {members.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-700">Nenhum associado encontrado.</p>
+              ) : (
+                <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+                  {members.map((member) => (
+                    <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-slate-800">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{member.nome}</p>
+                        <p className="text-xs text-slate-500">{member.telefone || 'Sem telefone'} · {member.trackerCount} rastreador(es)</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={member.status_pagamento} />
+                        {canSeeFinancial && <span className="text-sm font-semibold">{formatCurrency(member.valor_mensalidade)}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </CaseView>
 
       {/* Legend / methodology */}
       <div className="card p-4">

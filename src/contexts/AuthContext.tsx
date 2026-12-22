@@ -38,7 +38,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   const loadProfile = useCallback(async (uid: string) => {
-    console.log('MOVSAT AUTH: buscando profile:', uid);
 
     try {
       const query = supabase
@@ -66,10 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null;
       }
 
-      console.log(
-        'MOVSAT AUTH: profile carregado:',
-        data
-      );
 
       return data as Profile | null;
     } catch (error) {
@@ -108,10 +103,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const currentSession = result.data.session;
 
-      console.log(
-        'MOVSAT AUTH: sessão encontrada:',
-        currentSession
-      );
 
       setSession(currentSession);
 
@@ -150,11 +141,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(
       (event, currentSession) => {
-        console.log(
-          'MOVSAT AUTH EVENT:',
-          event,
-          currentSession?.user?.email
-        );
 
         if (!mounted) return;
 
@@ -198,10 +184,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      console.log(
-        'MOVSAT AUTH: tentando login:',
-        email
-      );
 
       const { error } =
         await supabase.auth.signInWithPassword({
