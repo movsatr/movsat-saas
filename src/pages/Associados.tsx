@@ -200,7 +200,7 @@ export function Associados() {
           .range(page * 1000, page * 1000 + 999);
         if (error) throw error;
         for (const vehicle of rows ?? []) {
-          const normalizedPlate = vehicle.placa.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const normalizedPlate = (vehicle.placa ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (!normalizedPlate) continue;
           if (existingVehiclesByPlate.has(normalizedPlate)) {
             throw new Error('Há placas duplicadas no cadastro do MovSat (' + normalizedPlate + '). Resolva a duplicidade antes de importar a frota.');
