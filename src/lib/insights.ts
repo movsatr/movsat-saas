@@ -112,8 +112,6 @@ export interface DiretoriaKPIs {
   annualRevenue: number;
   revenueLost: number;
   revenueRecovered: number;
-  cac: number;
-  ltv: number;
   monthlyGrowth: number;
   yearlyGrowth: number;
   customersAtRisk: number;
@@ -156,9 +154,16 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .filter((c) => c.status_pagamento !== 'inadimplente')
     .reduce((sum, c) => sum + Number(c.valor_mensalidade), 0);
 
+  const today = new Date().toISOString().slice(0, 10);
+  const overdueInvoices = finance.filter((f) =>
+    f.status === 'atrasado' || (f.status === 'pendente' && !!f.data_vencimento && f.data_vencimento < today)
+  );
+  const pendingInvoices = finance.filter((f) =>
+    f.status === 'pendente' && (!f.data_vencimento || f.data_vencimento >= today)
+  );
   const revenueReceived = finance.filter((f) => f.status === 'pago').reduce((s, f) => s + Number(f.valor), 0);
-  const revenuePending = finance.filter((f) => f.status === 'pendente').reduce((s, f) => s + Number(f.valor), 0);
-  const revenueAtRisk = finance.filter((f) => f.status === 'atrasado').reduce((s, f) => s + Number(f.valor), 0);
+  const revenuePending = pendingInvoices.reduce((s, f) => s + Number(f.valor), 0);
+  const revenueAtRisk = overdueInvoices.reduce((s, f) => s + Number(f.valor), 0);
 
   const churnRate = totalCustomers > 0 ? (customers.filter((c) => c.status_pagamento === 'inadimplente').length / totalCustomers) * 100 : 0;
 
@@ -173,13 +178,15 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   ).length;
   const recoveryRate = totalOverdue > 0 ? (recovered / totalOverdue) * 100 : 0;
 
-  const lastMonth = new Date();
-  lastMonth.setMonth(lastMonth.getMonth() - 1);
-
-  const lastMonthRevenue = customers
-    .filter((c) => c.created_at < lastMonth.toISOString() && c.status_pagamento !== 'inadimplente')
+  const currentMonthBoundary = new Date();
+  currentMonthBoundary.setDate(1);
+  currentMonthBoundary.setHours(0, 0, 0, 0);
+  const previousCustomerBaseMrr = customers
+    .filter((c) => c.created_at < currentMonthBoundary.toISOString() && c.status_pagamento !== 'inadimplente')
     .reduce((sum, c) => sum + Number(c.valor_mensalidade), 0);
-  const growthVsLastMonth = lastMonthRevenue > 0 ? ((mrr - lastMonthRevenue) / lastMonthRevenue) * 100 : 0;
+  const growthVsLastMonth = previousCustomerBaseMrr > 0
+    ? ((mrr - previousCustomerBaseMrr) / previousCustomerBaseMrr) * 100
+    : 0;
 
   // Revenue evolution (last 6 months)
   const months: string[] = [];
@@ -281,15 +288,6 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .filter((f) => f.status === 'pago' && f.data_pagamento && f.data_vencimento && f.data_vencimento < f.data_pagamento)
     .reduce((s, f) => s + Number(f.valor), 0);
 
-  const cac = totalCustomers > 0 ? revenueReceived / totalCustomers : 0;
-
-  const avgMensalidade = customers.length > 0
-    ? customers.reduce((s, c) => s + Number(c.valor_mensalidade), 0) / customers.length
-    : 0;
-  const ltv = churnRate > 0
-    ? avgMensalidade * 12 * (1 / churnRate)
-    : avgMensalidade * 12 * 24;
-
   const monthlyGrowth = growthVsLastMonth;
 
   const yearAgo = new Date();
@@ -329,7 +327,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
       mrr, revenueReceived, revenuePending, revenueAtRisk, churnRate,
       activeCustomers, activeVehicles, avgTicket, growthVsLastMonth, recoveryRate,
       totalCustomers, totalVehicles,
-      annualRevenue, revenueLost, revenueRecovered, cac, ltv,
+      annualRevenue, revenueLost, revenueRecovered,
       monthlyGrowth, yearlyGrowth, customersAtRisk, goals,
     },
     charts: {
