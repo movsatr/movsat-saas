@@ -327,7 +327,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   // Revenue by state
   const stateMap: Record<string, number> = {};
   customers.forEach((c) => {
-    const state = c.esprevisto || 'Não informado';
+    const state = c.estado || 'Não informado';
     const rev = finance
       .filter((f) => f.associado_id === c.id && f.status === 'pago')
       .reduce((s, f) => s + Number(f.valor), 0);
