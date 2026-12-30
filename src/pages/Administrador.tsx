@@ -14,6 +14,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Role } from '@/types';
+import { canManageUsers } from '@/lib/permissions';
 
 type AdminUser = {
   id: string;
@@ -245,7 +246,10 @@ export function Administrador() {
     );
   });
 
-  if (profile?.role !== 'administrador') {
+  // Regra central: criar usuário, alterar perfil e excluir usuário/perfil
+  // são ações exclusivas do administrador. Nunca liberar por controle visual isolado;
+  // as Edge Functions e políticas/RPCs do Supabase também devem validar o papel.
+  if (!canManageUsers(profile?.role)) {
     return (
       <div className="p-6">
         <div className="rounded-xl border border-red-200 bg-red-50 p-6 dark:border-red-900/50 dark:bg-red-950/20">
@@ -277,7 +281,7 @@ export function Administrador() {
           </div>
 
           <p className="mt-1 text-sm text-slate-500">
-            Gestão de usuários, perfis, permissões e auditoria.
+            Somente administradores podem criar, alterar ou excluir usuários e perfis de acesso.
           </p>
         </div>
 
@@ -341,7 +345,7 @@ export function Administrador() {
             </h2>
 
             <p className="text-sm text-slate-500">
-              Altere o nível de acesso de cada usuário.
+              O administrador é o único responsável por criar, alterar e excluir usuários cadastrados.
             </p>
           </div>
 
