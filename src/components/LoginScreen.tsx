@@ -3,12 +3,34 @@ import { Satellite, Lock, Mail, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 export function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, requestPasswordReset } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const handlePasswordReset = async () => {
+    setError('');
+    setNotice('');
+
+    if (!email.trim()) {
+      setError('Informe seu e-mail para receber o link de recuperação.');
+      return;
+    }
+
+    setLoading(true);
+    const result = await requestPasswordReset(email);
+    setLoading(false);
+
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+
+    setNotice('Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha.');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,9 +102,21 @@ export function LoginScreen() {
               </div>
             )}
 
+            {notice && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300">
+                {notice}
+              </div>
+            )}
+
             <button type="submit" disabled={loading} className="btn-primary w-full">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Entrar'}
             </button>
+
+            <div className="text-center">
+              <button type="button" onClick={handlePasswordReset} disabled={loading} className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50 dark:text-red-400">
+                Esqueci minha senha
+              </button>
+            </div>
           </form>
 
           <p className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-400 text-center">
