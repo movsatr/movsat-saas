@@ -111,3 +111,34 @@ Cria uma Edge Function V2 separada, sem substituir a rota V5 de produção. É u
 ## 8. Limites desta versão
 
 Este documento é o primeiro mapa de arquitetura e auditoria, não uma certificação de que cada linha do repositório foi revisada. O próximo ciclo deve aprofundar as regras e funções de cada módulo, confirmar o esquema real e registrar os achados com arquivo/função/migration antes de alterar código.
+
+
+## 9. Auditoria da fundação — autenticação, autorização e Administração
+
+### O que está implementado
+- `AuthContext` obtém a sessão Supabase, carrega o registro em `profiles`, acompanha `onAuthStateChange` e oferece login, atualização de senha e logout.
+- `get_user_role()` é uma função `SECURITY DEFINER` usada pelas policies RLS. A migration 026 restaura `EXECUTE` para `authenticated`, necessário para as policies; a execução anônima permanece revogada.
+- `PAGE_ACCESS` centraliza a proteção visual das páginas. Isso não substitui RLS nem autorização nas Edge Functions.
+- `set_user_role(uuid,text)` restringe a alteração de papéis a administradores e valida os quatro papéis aceitos.
+- A Edge Function `create-user` valida o token com `auth.getUser()`, consulta o perfil do solicitante usando cliente administrativo e exige papel `administrador` antes de criar usuário. A chave service role permanece no servidor.
+
+### Achado corrigido nesta etapa
+A tela `Administrador` gravava a alteração de perfil via `set_user_role` e depois tentava inserir o evento diretamente em `atividades`. A migration 020 revoga a policy de INSERT para impedir que clientes forjem notificações e atividades. Como o frontend ignorava o erro do INSERT, podia exibir sucesso sem trilha de auditoria.
+
+Correção implementada na PR #42:
+- A migration `20261230190000_audit_admin_role_changes.sql` redefine `set_user_role` para atualizar o perfil e inserir a atividade dentro da mesma transação.
+- A função falha de forma fechada para papel ausente/inválido, usuário-alvo inexistente e tentativa de o administrador alterar o próprio papel.
+- A tela deixa de tentar inserir diretamente em `atividades` e informa que a mudança foi auditada somente após a RPC retornar sucesso.
+- As permissões de execução continuam restritas a `authenticated`; a função verifica o papel do chamador no banco.
+
+### Pontos que ainda exigem aprofundamento
+1. **Concorrência de inicialização:** `initializeAuth()` e `onAuthStateChange` podem carregar o perfil em paralelo. Precisamos verificar se uma resposta antiga pode sobrescrever o estado de uma sessão mais recente e se o timeout de oito segundos é cancelado quando a consulta termina.
+2. **Falha versus ausência de perfil:** `loadProfile` retorna `null` tanto para erro/timeout quanto para perfil realmente inexistente. A interface precisa distinguir falha temporária de identidade sem perfil, sem conceder acesso em nenhum dos casos.
+3. **Gestão do ciclo de vida:** criação existe, mas ainda não há fluxo administrativo completo e comprovado para redefinir senha, desativar/reativar usuário e revogar sessões. Essas operações devem usar Edge Functions/RPCs com verificação server-side, nunca expor service role nem manipular senha de outro usuário no cliente.
+4. **Último administrador:** antes de permitir desativação ou rebaixamento de administradores, o banco deve impedir que a organização fique sem um administrador ativo.
+5. **CORS da Edge Function:** `create-user` usa origem curinga. Avaliar allowlist dos domínios oficiais e previews necessários, sem quebrar o fluxo de autenticação.
+6. **Auditoria de criação:** `create-user` trata falha de auditoria como não fatal. A criação pode concluir sem evento de auditoria. Definir se a auditoria deve ser transacional ou se deve haver fila/reconciliação.
+7. **Matriz de permissões:** comparar cada ação real da UI com policy/RPC correspondente. A matriz visual não é prova de autorização no banco.
+
+### Observação de segurança
+A migration 018 recriou INSERT em `atividades` e `notifications`; a migration 020 removeu essas policies novamente. O estado final deve permanecer sem INSERT direto pelo cliente. Escritas de auditoria devem passar por funções confiáveis e estreitas, como a RPC de alteração de papel.
