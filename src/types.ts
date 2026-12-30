@@ -17,6 +17,7 @@ export interface Associado {
   email: string | null;
   endereco: string | null;
   plano: string;
+  status: 'ativo' | 'inativo';
   valor_mensalidade: number;
   status_pagamento: 'em_dia' | 'atrasado' | 'inadimplente';
   status_equipamento: 'ok' | 'com_problema' | 'sem_equipamento';
