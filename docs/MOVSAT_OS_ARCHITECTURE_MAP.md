@@ -142,3 +142,16 @@ Correção implementada na PR #42:
 
 ### Observação de segurança
 A migration 018 recriou INSERT em `atividades` e `notifications`; a migration 020 removeu essas policies novamente. O estado final deve permanecer sem INSERT direto pelo cliente. Escritas de auditoria devem passar por funções confiáveis e estreitas, como a RPC de alteração de papel.
+
+## 10. Ciclo de vida do associado — implementação em validação
+
+A situação comercial/operacional do associado é separada de inadimplência e situação do equipamento:
+
+- `status`: `ativo` ou `inativo`; novos cadastros começam ativos.
+- A lista de Associados permite alterar a situação por um controle compacto, sem confundir inativação com exclusão.
+- Associado inativo não pode receber novas ordens de serviço nem novos lançamentos financeiros.
+- Mensalidades recorrentes são geradas apenas para associados ativos.
+- `cobranca_desde` registra o início do ciclo vigente. Ao reativar, a data é reiniciada no fuso de São Paulo para não cobrar retroativamente meses em que o associado esteve inativo.
+- Registros financeiros já existentes permanecem disponíveis para consulta, edição e baixa após a inativação.
+
+A implementação está na migration `20261230200000_associado_lifecycle_status.sql`. Ela ainda não foi aplicada ao banco de produção; os fluxos de interface e banco só podem ser considerados validados após aplicação em ambiente controlado e testes autenticados.
