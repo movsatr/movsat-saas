@@ -40,3 +40,25 @@ test('OS screen delegates tracker link changes to the atomic database trigger', 
   assert.doesNotMatch(osPage, /supabase\.from\('veiculos'\)\.update\(\{\s*rastreador_id:/);
   assert.doesNotMatch(osPage, /supabase\.from\('rastreadores'\)\.update\(/);
 });
+
+test('OS removal and tracker replacement clear the denormalized tracker plate', () => {
+  assert.match(migration, /SET status = 'inativo',[\\s\\S]*?veiculo_placa = NULL/);
+});
+
+const adminMigration = await readFile(
+  new URL('../supabase/migrations/20261230190000_audit_admin_role_changes.sql', import.meta.url),
+  'utf8',
+);
+const deleteUserFunction = await readFile(
+  new URL('../supabase/functions/delete-user/index.ts', import.meta.url),
+  'utf8',
+);
+
+test('last administrator cannot be demoted or deleted, including concurrent account deletions', () => {
+  assert.match(adminMigration, /pg_advisory_xact_lock\\(hashtext\\('movsat_admin_roster'\\)\\)/);
+  assert.match(adminMigration, /CREATE TRIGGER trg_prevent_last_admin_profile_delete/);
+  assert.match(adminMigration, /the last administrator cannot be deleted/);
+  assert.match(deleteUserFunction, /from\\("profiles"\\)\\.delete\\(\\)\\.eq\\("id", targetId\\)/);
+  assert.match(deleteUserFunction, /auth\\.admin\\.deleteUser\\(targetId\\)/);
+  assert.ok(deleteUserFunction.indexOf('profiles").delete()') < deleteUserFunction.indexOf('auth.admin.deleteUser(targetId)'));
+});
