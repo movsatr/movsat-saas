@@ -39,7 +39,7 @@ export function Tarefas() {
     setLoading(true);
     const [t, a, o, r] = await Promise.all([
       supabase.from('tasks').select('*').order('deadline', { ascending: true }),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('clientes').select('id, nome').order('nome'),
       supabase.from('ordens_servico').select('id, numero').order('numero'),
       supabase.from('rastreadores').select('id, imei').order('imei'),
     ]);
