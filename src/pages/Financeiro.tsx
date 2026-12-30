@@ -70,7 +70,7 @@ function FinanceiroContent() {
 
     const [finRes, assocRes] = await Promise.all([
       supabase.from('financeiro').select('*, associado:associados(nome)').order('data_vencimento', { ascending: false }),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('associados').select('id, nome, status').order('nome'),
     ]);
     if (finRes.error) toast.error(friendlyError(finRes.error, 'financeiro'));
     if (assocRes.error) toast.error(friendlyError(assocRes.error, 'associados'));
@@ -109,6 +109,10 @@ function FinanceiroContent() {
 
   const handleSave = async () => {
     if (!form.associado_id) { toast.error('Selecione um cliente/associado'); return; }
+    if (creating && associados.find((item) => item.id === form.associado_id)?.status !== 'ativo') {
+      toast.error('Associado inativo não pode receber novos lançamentos financeiros. Reative o cadastro antes de gerar uma cobrança.');
+      return;
+    }
     if (form.tipo === 'mensalidade' && !form.data_vencimento) { toast.error('Informe o vencimento da mensalidade'); return; }
     if (!form.descricao?.trim()) { toast.error('Descrição é obrigatória'); return; }
     if (form.valor == null || Number(form.valor) <= 0 || !Number.isFinite(Number(form.valor))) { toast.error('Informe um valor válido maior que zero'); return; }
@@ -256,7 +260,7 @@ function FinanceiroContent() {
             <label className="label">Cliente / associado</label>
             <select className="input" required disabled={!canEdit} value={form.associado_id ?? ''} onChange={(e) => setForm({ ...form, associado_id: e.target.value || null })}>
               <option value="" disabled>Selecione um cliente/associado</option>
-              {associados.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+              {associados.filter((a) => a.status === 'ativo' || a.id === form.associado_id).map((a) => <option key={a.id} value={a.id}>{a.nome}{a.status === 'inativo' ? ' (inativo — registro existente)' : ''}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
