@@ -297,11 +297,11 @@ export function SupervisorDashboard() {
         </div>
       )}
 
-      <CaseView open={riskOpen} title="Associados com pagamento em atraso" onClose={() => setRiskOpen(false)}>
+      <CaseView open={riskOpen} title="Clientes com pagamento em atraso" onClose={() => setRiskOpen(false)}>
         <div className="space-y-3">
-          <p className="text-xs text-slate-500">{data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').length.toLocaleString('pt-BR')} associados considerados neste indicador.</p>
+          <p className="text-xs text-slate-500">{data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').length.toLocaleString('pt-BR')} clientes considerados neste indicador.</p>
           {data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').length === 0 ? (
-            <EmptyState message="Nenhum associado com pagamento em atraso." icon={CheckCircle2} />
+            <EmptyState message="Nenhum cliente com pagamento em atraso." icon={CheckCircle2} />
           ) : (
             <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
               {data.riskCustomers.filter((customer) => customer.status_pagamento !== 'em_dia').map((customer) => (
