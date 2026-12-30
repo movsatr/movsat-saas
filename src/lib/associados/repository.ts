@@ -11,7 +11,7 @@ export async function fetchAssociados(): Promise<AssociadoWithRelations[]> {
 
   while (hasMore) {
     const { data: page, error } = await supabase
-      .from('associados')
+      .from('clientes')
       .select(`
     *,
     rastreadores:rastreadores(
