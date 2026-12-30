@@ -68,7 +68,8 @@ export function Administrador() {
   const [loading, setLoading] = useState(false);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);\n  const [deleting, setDeleting] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
