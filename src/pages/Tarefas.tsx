@@ -140,6 +140,7 @@ export function Tarefas() {
         </div>
       ) : <span className="text-xs text-slate-400">MovSat OS</span>,
     },
+    { key: 'related_customer', header: 'Cliente', render: (t) => <span className="text-xs">{associados.find((a) => a.id === t.related_customer)?.nome || (t.related_customer ? 'Vínculo não localizado' : 'Sem cliente vinculado')}</span> },
     { key: 'owner', header: 'Responsável', sortable: true, render: (t) => <span className="text-xs">{t.owner}</span> },
     {
       key: 'deadline', header: 'Prazo', sortable: true,
