@@ -137,6 +137,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       } else {
         // Mantém user_names e os demais atributos retornados pela listagem V5.
         vehicle.__users = [];
+        vehicle.__usersLookupFailed = true;
         console.warn('Softruck user association unavailable; keeping vehicle data', {
           vehicleId: id,
           message: userResult.reason instanceof Error ? userResult.reason.message : String(userResult.reason),
@@ -160,6 +161,7 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
       } else {
         // A ausência de rastreador não invalida o veículo nem interrompe a frota.
         vehicle.__devices = [];
+        vehicle.__devicesLookupFailed = true;
         console.warn('Softruck device association unavailable; keeping vehicle data', {
           vehicleId: id,
           message: deviceResult.reason instanceof Error ? deviceResult.reason.message : String(deviceResult.reason),
