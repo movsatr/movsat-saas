@@ -543,27 +543,30 @@ export function Associados() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-[760px] w-full table-fixed text-sm">
+          <table className="min-w-[920px] w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                 <th className="text-left px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-8"></th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[240px]">Nome</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Telefone</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[140px]">Plano</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Pagamento</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[120px]">Plano</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[190px]">Vínculos operacionais</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[140px]">Pagamento</th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-20"></th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     {search ? 'Nenhum resultado para a busca.' : 'Nenhum associado cadastrado.'}
                   </td>
                 </tr>
               ) : (
                 filtered.map((row) => {
                   const isExpanded = expandedRows.has(row.id);
+                  const linkedTrackers = row.veiculos.filter((vehicle) => !!vehicle.rastreador_id).length;
+                  const hasPendingLink = row.veiculos.length === 0 || linkedTrackers !== row.veiculos.length || row.rastreadores.length !== linkedTrackers;
                   return (
                     <Fragment key={row.id}>
                       <tr
@@ -576,6 +579,12 @@ export function Associados() {
                         <td className="px-4 py-3 font-medium text-slate-900 dark:text-white break-words">{row.nome}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.telefone || '-'}</td>
                         <td className="px-4 py-3">{row.plano}</td>
+                        <td className="px-4 py-3">
+                          <div className="space-y-1">
+                            <p className="text-xs font-medium text-slate-700 dark:text-slate-200">{row.veiculos.length} placa(s) · {row.rastreadores.length} rastreador(es)</p>
+                            <Badge color={hasPendingLink ? "yellow" : "green"}>{hasPendingLink ? "Conferir vínculo" : "Vínculos registrados"}</Badge>
+                          </div>
+                        </td>
                         <td className="px-4 py-3"><StatusBadge status={row.status_pagamento} /></td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1 justify-end">
@@ -587,7 +596,7 @@ export function Associados() {
                       {isExpanded && (
                         <tr className="bg-slate-50/75 dark:bg-slate-800/20">
                           <td></td>
-                          <td colSpan={5} className="px-4 py-4">
+                          <td colSpan={6} className="px-4 py-4">
                             <div className="mb-4 grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-3">
                               <div><span className="text-xs text-slate-500">CPF/CNPJ</span><p className="font-medium">{row.cpf_cnpj || 'Não informado'}</p></div>
                               <div><span className="text-xs text-slate-500">Cidade</span><p className="font-medium">{[row.cidade, row.estado].filter(Boolean).join('/') || 'Não informada'}</p></div>
