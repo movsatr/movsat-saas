@@ -21,8 +21,8 @@ interface OperadorData {
 async function loadOperadorData(): Promise<OperadorData> {
   const [tasksRes, osRes, trackerRes] = await Promise.all([
     supabase.from('tasks').select('*').neq('status', 'concluida').neq('status', 'cancelada').order('deadline', { ascending: true }),
-    supabase.from('ordens_servico').select('*, associado:associados!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
-    supabase.from('rastreadores').select('*, associado:associados!inner(nome)').in('status', ['com_problema', 'inativo']),
+    supabase.from('ordens_servico').select('*, associado:clientes!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
+    supabase.from('rastreadores').select('*, associado:clientes!inner(nome)').in('status', ['com_problema', 'inativo']),
   ]);
 
   const allOS = (osRes.data || []) as unknown as (OrdemServico & { associado: { nome: string } })[];
