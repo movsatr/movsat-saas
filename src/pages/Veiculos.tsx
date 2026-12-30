@@ -34,8 +34,8 @@ export function Veiculos() {
 
   const loadData = async () => {
     const [veicRes, assocRes, rastRes] = await Promise.all([
-      supabase.from('veiculos').select('*, associado:associados(nome), rastreador:rastreadores(imei)').order('placa'),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('veiculos').select('*, associado:clientes(nome), rastreador:rastreadores(imei)').order('placa'),
+      supabase.from('clientes').select('id, nome').order('nome'),
       supabase.from('rastreadores').select('id, imei, modelo').order('imei'),
     ]);
     setData((veicRes.data || []) as VeiculoWithRel[]);
