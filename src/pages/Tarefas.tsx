@@ -36,7 +36,7 @@ export function Tarefas() {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
-  const [attachments, setAttachments] = useState<Array<{ id: string; file_name: string; file_path: string }>>([]);
+  const [attachments, setAttachments] = useState<Array<{ id: string; file_name: string; file_path: string; signed_url: string }>>([]);
   const [uploading, setUploading] = useState(false);
 
   const load = async () => {
@@ -160,7 +160,7 @@ export function Tarefas() {
               <CheckCircle2 className="w-3.5 h-3.5" /> Concluir
             </Button>
           )}
-          {canEditTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={async () => { setEditing(t); setForm(t); const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', t.id).order('created_at', { ascending: false }); setAttachments(data || []); }}>
+          {canEditTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={async () => { setEditing(t); setForm(t); const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', t.id).order('created_at', { ascending: false }); const signed = await Promise.all((data || []).map(async (file) => ({ ...file, signed_url: (await supabase.storage.from('task-attachments').createSignedUrl(file.file_path, 3600)).data?.signedUrl || '' }))); setAttachments(signed); }}>
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>}
         </div>
@@ -315,7 +315,8 @@ export function Tarefas() {
                     if (rowError) throw rowError;
                   }
                   const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', editing.id).order('created_at', { ascending: false });
-                  setAttachments(data || []);
+                  const signed = await Promise.all((data || []).map(async (file) => ({ ...file, signed_url: (await supabase.storage.from('task-attachments').createSignedUrl(file.file_path, 3600)).data?.signedUrl || '' })));
+                  setAttachments(signed);
                   toast.success('Fotos anexadas');
                 } catch (error) {
                   toast.error(friendlyError(error, 'anexos da tarefa'));
@@ -327,9 +328,8 @@ export function Tarefas() {
               {uploading && <p className="text-xs text-slate-500">Enviando fotos...</p>}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {attachments.map((file) => {
-                  const { data } = supabase.storage.from('task-attachments').getPublicUrl(file.file_path);
-                  return <a key={file.id} href={data.publicUrl} target="_blank" rel="noreferrer" className="block rounded-lg border border-slate-200 dark:border-slate-700 p-2">
-                    <img src={data.publicUrl} alt={file.file_name} className="w-full h-24 object-cover rounded" />
+                  return <a key={file.id} href={file.signed_url} target="_blank" rel="noreferrer" className="block rounded-lg border border-slate-200 dark:border-slate-700 p-2">
+                    <img src={file.signed_url} alt={file.file_name} className="w-full h-24 object-cover rounded" />
                     <span className="block text-xs truncate mt-1">{file.file_name}</span>
                   </a>;
                 })}
