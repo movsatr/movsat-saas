@@ -8,6 +8,7 @@ import {
   Search,
   UserCheck,
   UserX,
+  Trash2,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -67,7 +68,7 @@ export function Administrador() {
   const [loading, setLoading] = useState(false);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(false);\n  const [deleting, setDeleting] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -172,6 +173,40 @@ export function Administrador() {
     setSaving(null);
 
     loadAudit();
+  };
+
+  // Exclusão de contas é restrita ao administrador e executada no backend.
+  // A Edge Function bloqueia autoexclusão e remoção do último administrador.
+  const deleteUser = async (user: AdminUser) => {
+    if (user.id === profile?.id) {
+      setError('Não é permitido excluir o próprio acesso.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Excluir o acesso de ${user.name} ( ${user.email} )? Essa ação remove o login e o perfil de acesso, mas não deve apagar registros operacionais da empresa.`
+    );
+    if (!confirmed) return;
+
+    setDeleting(user.id);
+    setError(null);
+    setSuccess(null);
+
+    const { data, error: functionError } = await supabase.functions.invoke('delete-user', {
+      body: { userId: user.id },
+    });
+
+    if (functionError || data?.error) {
+      setError(data?.error || functionError?.message || 'Não foi possível excluir o usuário.');
+      setDeleting(null);
+      await loadAudit();
+      return;
+    }
+
+    setSuccess(data?.auditWarning || `Acesso de ${user.name} excluído com sucesso.`);
+    await loadUsers();
+    await loadAudit();
+    setDeleting(null);
   };
 
   const createUser = async (event: React.FormEvent) => {
@@ -443,10 +478,27 @@ export function Administrador() {
                       <span className="text-xs text-slate-400">
                         Salvando...
                       </span>
-                    ) : user.role === 'administrador' ? (
-                      <UserCheck className="h-5 w-5 text-emerald-600" />
                     ) : (
-                      <UserX className="h-5 w-5 text-slate-400" />
+                      <div className="flex items-center gap-3">
+                        {user.role === 'administrador' ? (
+                          <UserCheck className="h-5 w-5 text-emerald-600" />
+                        ) : (
+                          <UserX className="h-5 w-5 text-slate-400" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteUser(user)}
+                          disabled={deleting !== null || user.id === profile?.id}
+                          title={user.id === profile?.id ? 'Não é permitido excluir o próprio acesso.' : 'Excluir acesso deste usuário'}
+                          className="rounded-md p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-950/30"
+                        >
+                          {deleting === user.id ? (
+                            <RefreshCw className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
