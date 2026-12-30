@@ -171,5 +171,23 @@ export async function fetchSoftruckFleet(token: string): Promise<SoftruckFleetSn
   };
   await Promise.all(Array.from({ length: Math.min(2, vehicles.length) }, () => worker()));
 
+  // The service contract is fail-closed: a failed association lookup is not
+  // equivalent to a confirmed empty association. Keep the vehicle details in
+  // memory for diagnostics, but never return an importable snapshot.
+  const failedLookup = vehicles.find((vehicle) =>
+    vehicle.__usersLookupFailed === true || vehicle.__devicesLookupFailed === true
+  );
+  if (failedLookup) {
+    const failedId = softruckId(failedLookup);
+    const failedParts = [
+      failedLookup.__usersLookupFailed === true ? 'usuário' : '',
+      failedLookup.__devicesLookupFailed === true ? 'dispositivo' : '',
+    ].filter(Boolean).join(' e ');
+    throw new Error(
+      'A Softruck não confirmou a associação de ' + failedParts +
+      ' do veículo ' + failedId + '. Consulte novamente; ausência de resposta não será tratada como vínculo vazio.'
+    );
+  }
+
   return { vehicles, totalCount: reportedTotal ?? vehicles.length };
 }
