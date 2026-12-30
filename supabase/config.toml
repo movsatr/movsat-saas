@@ -26,3 +26,8 @@ entrypoint = "./functions/softruck-v5-api/index.ts"
 
 [db.seed]
 enabled = false
+
+[functions.delete-user]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/delete-user/index.ts"
