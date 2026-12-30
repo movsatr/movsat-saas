@@ -191,8 +191,14 @@ BEGIN
        LIMIT 1
        FOR UPDATE;
 
+      IF v_existing_vehicle_tracker IS NOT NULL AND (v_tracker_id IS NULL OR v_existing_vehicle_tracker <> v_tracker_id) THEN
+        RAISE EXCEPTION 'A placa % já possui outro rastreador. Faça a troca por uma OS antes de importar.', v_plate_key
+          USING ERRCODE = '23505';
+      END IF;
+
       IF v_tracker_id IS NOT NULL THEN
-        IF nullif(regexp_replace(upper(trim(coalesce(v_existing_tracker_plate, ''))), '[^[:alnum:]]', '', 'g'), '') IS NOT NULL
+        IF v_plate_key <> ''
+           AND nullif(regexp_replace(upper(trim(coalesce(v_existing_tracker_plate, ''))), '[^[:alnum:]]', '', 'g'), '') IS NOT NULL
            AND regexp_replace(upper(trim(v_existing_tracker_plate)), '[^[:alnum:]]', '', 'g') <> v_plate_key THEN
           RAISE EXCEPTION 'O IMEI % já está registrado para a placa %. A importação não pode substituir esse vínculo.', v_imei, v_existing_tracker_plate
             USING ERRCODE = '23505';
@@ -204,11 +210,6 @@ BEGIN
              AND (v_vehicle_id IS NULL OR id <> v_vehicle_id)
         ) THEN
           RAISE EXCEPTION 'O IMEI % já está vinculado a outro veículo.', v_imei
-            USING ERRCODE = '23505';
-        END IF;
-
-        IF v_existing_vehicle_tracker IS NOT NULL AND v_existing_vehicle_tracker <> v_tracker_id THEN
-          RAISE EXCEPTION 'A placa % já possui outro rastreador. Faça a troca por uma OS antes de importar.', v_plate_key
             USING ERRCODE = '23505';
         END IF;
 
