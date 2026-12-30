@@ -229,7 +229,6 @@ BEGIN
 
         UPDATE public.rastreadores
            SET modelo = coalesce(v_tracker_model, modelo),
-               veiculo_placa = coalesce(nullif(v_plate_key, ''), veiculo_placa),
                veiculo_modelo = coalesce(nullif(concat_ws(' ', v_brand, v_model), ''), veiculo_modelo),
                veiculo_cor = coalesce(v_color, veiculo_cor),
                associado_id = coalesce(v_associado_id, associado_id)
@@ -239,36 +238,38 @@ BEGIN
           imei, modelo, associado_id, veiculo_placa, veiculo_modelo, veiculo_cor
         ) VALUES (
           v_imei, coalesce(v_tracker_model, 'Não informado'), v_associado_id,
-          nullif(v_plate_key, ''), nullif(concat_ws(' ', v_brand, v_model), ''), v_color
+          NULL, nullif(concat_ws(' ', v_brand, v_model), ''), v_color
         )
         RETURNING id INTO v_tracker_id;
         v_trackers_created := v_trackers_created + 1;
       END IF;
     END IF;
 
-    IF v_plate_key <> '' AND v_model IS NOT NULL AND v_year BETWEEN 1900 AND 2100 THEN
-      IF v_vehicle_id IS NOT NULL THEN
-        UPDATE public.veiculos
-           SET modelo = coalesce(nullif(concat_ws(' ', v_brand, v_model), ''), modelo),
-               ano = v_year,
-               associado_id = coalesce(v_associado_id, associado_id),
-               rastreador_id = coalesce(v_tracker_id, rastreador_id)
-         WHERE id = v_vehicle_id;
-        v_links_updated := v_links_updated + 1;
-      ELSE
-        INSERT INTO public.veiculos (placa, modelo, ano, associado_id, rastreador_id)
-        VALUES (v_plate_key, coalesce(nullif(concat_ws(' ', v_brand, v_model), ''), v_model), v_year, v_associado_id, v_tracker_id)
-        RETURNING id INTO v_vehicle_id;
-        v_vehicles_created := v_vehicles_created + 1;
-      END IF;
+    IF v_plate_key <> '' AND v_vehicle_id IS NOT NULL THEN
+      -- Existing local vehicles keep their identity even when Softruck omits
+      -- optional model/year fields; only valid external values replace them.
+      UPDATE public.veiculos
+         SET modelo = coalesce(nullif(concat_ws(' ', v_brand, v_model), ''), modelo),
+             ano = CASE WHEN v_year BETWEEN 1900 AND 2100 THEN v_year ELSE ano END,
+             associado_id = coalesce(v_associado_id, associado_id),
+             rastreador_id = coalesce(v_tracker_id, rastreador_id)
+       WHERE id = v_vehicle_id;
+      v_links_updated := v_links_updated + 1;
+    ELSIF v_plate_key <> '' AND v_model IS NOT NULL AND v_year BETWEEN 1900 AND 2100 THEN
+      INSERT INTO public.veiculos (placa, modelo, ano, associado_id, rastreador_id)
+      VALUES (v_plate_key, coalesce(nullif(concat_ws(' ', v_brand, v_model), ''), v_model), v_year, v_associado_id, v_tracker_id)
+      RETURNING id INTO v_vehicle_id;
+      v_vehicles_created := v_vehicles_created + 1;
     ELSE
       v_skipped := v_skipped + 1;
     END IF;
 
-    -- Keep the denormalized tracker fields aligned after the vehicle decision.
-    IF v_tracker_id IS NOT NULL THEN
+    -- A tracker receives the local plate only after a matching local vehicle
+    -- exists. This prevents orphaned/phantom plate links when required vehicle
+    -- details are missing from the external response.
+    IF v_tracker_id IS NOT NULL AND v_vehicle_id IS NOT NULL THEN
       UPDATE public.rastreadores
-         SET veiculo_placa = coalesce(nullif(v_plate_key, ''), veiculo_placa),
+         SET veiculo_placa = nullif(v_plate_key, ''),
              associado_id = coalesce(v_associado_id, associado_id)
        WHERE id = v_tracker_id;
     END IF;
