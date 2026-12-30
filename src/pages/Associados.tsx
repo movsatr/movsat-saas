@@ -230,13 +230,14 @@ export function Associados() {
         }
       }
 
-      for (const sourceVehicle of softruckVehicles) {
+      // Monta todo o lote em memória. A gravação é feita por uma única RPC
+      // transacional no banco, para que qualquer conflito reverta o lote inteiro.
+      const importRows = softruckVehicles.map((sourceVehicle) => {
         const attrs = asRecord(sourceVehicle.attributes);
         const plate = softruckPlate(sourceVehicle);
         const model = firstText(attrs.model_name, attrs.model, attrs.vehicle_model, sourceVehicle.model_name, sourceVehicle.model, sourceVehicle.vehicle_model, attrs.name);
         const brand = firstText(attrs.brand_name, attrs.brand, sourceVehicle.brand_name, sourceVehicle.brand);
         const yearText = firstText(attrs.year, attrs.model_year, attrs.fabrication_year, sourceVehicle.year);
-        const year = Number(yearText);
         const color = firstText(attrs.color, sourceVehicle.color);
         const users = relationRows(sourceVehicle, ['__users', 'users', 'user', 'owners']);
         const activeUsers = users.filter((item) => {
@@ -257,37 +258,6 @@ export function Associados() {
         const userEmail = selectedUser ? firstText(userAttrs.email, selectedUser.email) : '';
         const userPhone = selectedUser ? firstText(userAttrs.phone1, userAttrs.phone, userAttrs.mobile, selectedUser.phone1, selectedUser.phone, selectedUser.mobile) : '';
 
-        let associadoId: string | null = null;
-        if (userName) {
-          let assocQuery = supabase.from('associados').select('id').limit(1);
-          if (userCpf) assocQuery = assocQuery.eq('cpf_cnpj', userCpf);
-          else if (userEmail) assocQuery = assocQuery.eq('email', userEmail);
-          else assocQuery = assocQuery.ilike('nome', userName);
-          const { data: existingAssoc, error: assocReadError } = await assocQuery.maybeSingle();
-          if (assocReadError) throw assocReadError;
-          if (existingAssoc?.id) {
-            associadoId = existingAssoc.id;
-            const updates: Record<string, unknown> = {};
-            if (userCpf) updates.cpf_cnpj = userCpf;
-            if (userEmail) updates.email = userEmail;
-            if (userPhone) updates.telefone = userPhone;
-            if (Object.keys(updates).length) {
-              const { error } = await supabase.from('associados').update(updates).eq('id', associadoId);
-              if (error) throw error;
-            }
-          } else {
-            const { data: insertedAssoc, error } = await supabase.from('associados').insert({
-              nome: userName,
-              cpf_cnpj: userCpf || null,
-              email: userEmail || null,
-              telefone: userPhone || null,
-            }).select('id').single();
-            if (error) throw error;
-            associadoId = insertedAssoc.id;
-            associatesCreated += 1;
-          }
-        }
-
         const devices = relationRows(sourceVehicle, ['__devices', 'devices', 'device']);
         const activeDevices = devices.filter((item) => {
           const association = asRecord(item.association);
@@ -303,54 +273,33 @@ export function Associados() {
         const imei = device
           ? firstText(deviceAttrs.imei, deviceAttrs.serial, device.imei, device.serial, device.identifier, attrs.imei, sourceVehicle.imei)
           : firstText(attrs.imei, sourceVehicle.imei, sourceVehicle.serial, sourceVehicle.identifier);
-        let rastreadorId: string | null = null;
-        if (imei) {
-          const trackerModel = device ? firstText(deviceAttrs.name, deviceAttrs.model, device.name, device.model, device.code) : '';
-          const trackerPayload: Record<string, unknown> = {
-            imei,
-            modelo: trackerModel || 'Não informado',
-            veiculo_placa: plate || null,
-            veiculo_modelo: [brand, model].filter(Boolean).join(' ') || null,
-            veiculo_cor: color || null,
-            ...(associadoId ? { associado_id: associadoId } : {}),
-          };
-          const { data: existingTracker, error: trackerReadError } = await supabase.from('rastreadores').select('id').eq('imei', imei).maybeSingle();
-          if (trackerReadError) throw trackerReadError;
-          if (existingTracker?.id) {
-            rastreadorId = existingTracker.id;
-            const { error } = await supabase.from('rastreadores').update(trackerPayload).eq('id', rastreadorId);
-            if (error) throw error;
-          } else {
-            const { data: insertedTracker, error } = await supabase.from('rastreadores').insert(trackerPayload).select('id').single();
-            if (error) throw error;
-            rastreadorId = insertedTracker.id;
-            trackersCreated += 1;
-          }
-        }
+        const trackerModel = device ? firstText(deviceAttrs.name, deviceAttrs.model, device.name, device.model, device.code) : '';
 
-        if (plate && model && Number.isInteger(year) && year >= 1900 && year <= 2100) {
-          const { data: existingVehicle, error: vehicleReadError } = await supabase.from('veiculos').select('id').eq('placa', plate).limit(1).maybeSingle();
-          if (vehicleReadError) throw vehicleReadError;
-          const vehiclePayload: Record<string, unknown> = {
-            placa: plate,
-            modelo: [brand, model].filter(Boolean).join(' '),
-            ano: year,
-            ...(associadoId ? { associado_id: associadoId } : {}),
-            ...(rastreadorId ? { rastreador_id: rastreadorId } : {}),
-          };
-          if (existingVehicle?.id) {
-            const { error } = await supabase.from('veiculos').update(vehiclePayload).eq('id', existingVehicle.id);
-            if (error) throw error;
-            linksUpdated += 1;
-          } else {
-            const { error } = await supabase.from('veiculos').insert(vehiclePayload);
-            if (error) throw error;
-            vehiclesCreated += 1;
-          }
-        } else if (!plate || (!model || !Number.isInteger(year) || year < 1900 || year > 2100)) {
-          skipped += 1;
-        }
-      }
+        return {
+          plate,
+          model,
+          brand,
+          year: yearText,
+          color,
+          user_name: userName,
+          user_cpf: userCpf,
+          user_email: userEmail,
+          user_phone: userPhone,
+          imei,
+          tracker_model: trackerModel,
+        };
+      });
+
+      const { data: importResult, error: importError } = await supabase.rpc('import_softruck_fleet', {
+        p_vehicles: importRows,
+      });
+      if (importError) throw importError;
+      const result = asRecord(importResult);
+      associatesCreated = Number(result.associates_created ?? 0);
+      trackersCreated = Number(result.trackers_created ?? 0);
+      vehiclesCreated = Number(result.vehicles_created ?? 0);
+      linksUpdated = Number(result.links_updated ?? 0);
+      skipped = Number(result.skipped ?? 0);
       toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
       await loadData();
     } catch (error) {
