@@ -22,7 +22,7 @@ A regra arquitetural é que uma operação relevante deve produzir efeitos coere
 |---|---|---|
 | AuthContext / AppShell | Sessão, perfil, navegação e acesso às áreas | Supabase Auth, profiles, matriz de papéis |
 | Administração | Usuários, perfis e auditoria | Edge Function create-user, RPC set_user_role, profiles, atividades |
-| Clientes | Cadastro e situação comercial/operacional do cliente (tabela legada `associados`) | Veículos, rastreadores, financeiro, Softruck |
+| Clientes | Cadastro e situação comercial/operacional do cliente (tabela física `clientes`) | Veículos, rastreadores, financeiro, Softruck |
 | Veículos | Identidade do veículo e vínculo com associado/rastreador | Associados, rastreadores, OS |
 | Rastreadores | IMEI, estado, titularidade e vínculo físico | Estoque, veículos, OS |
 | Ordens de Serviço | Instalação, remoção, troca e execução | Associados, veículos, rastreadores, estoque, prestadores |
