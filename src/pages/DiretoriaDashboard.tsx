@@ -65,7 +65,8 @@ export function DiretoriaDashboard() {
   const growthTrend = kpis.growthVsLastMonth >= 0 ? 'up' : 'down' as 'up' | 'down';
   const activeCustomers = records.customers.filter((customer) => customer.status_pagamento !== 'inadimplente');
   const paidInvoices = records.finance.filter((item) => item.status === 'pago');
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const overdueInvoices = records.finance.filter((item) =>
     item.status === 'atrasado' || (item.status === 'pendente' && !!item.data_vencimento && item.data_vencimento < today)
   );
@@ -243,7 +244,7 @@ export function DiretoriaDashboard() {
 
         <ChartCard title="Fluxo de caixa" subtitle="Valores previstos e recebidos nos últimos 6 meses">
           <GroupedBarChart
-            data={charts.cashFlowction.map((d) => ({ label: d.month, values: { tado: d.tado, realizado: d.realizado } }))}
+            data={charts.cashFlow.map((d) => ({ label: d.month, values: { tado: d.tado, realizado: d.realizado } }))}
             series={[
               { key: 'tado', color: 'red', label: 'Previsto' },
               { key: 'realizado', color: 'green', label: 'Realizado' },
