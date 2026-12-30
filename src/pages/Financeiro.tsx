@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, Trash2, DollarSign, Banknote, Wallet, AlertTriangle, Filter, CalendarDays } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { businessDate } from '@/lib/dates';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
@@ -12,18 +13,10 @@ import type { FinanceiroRecord, Associado } from '@/types';
 
 type FinanceiroWithAssoc = FinanceiroRecord & { associado?: { nome: string } | null; nome_associado?: string };
 
-const localDate = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
 const formatCompetencia = (value?: string | null) => value ? `${value.slice(5, 7)}/${value.slice(0, 4)}` : '-';
 
 const effectiveStatus = (row: FinanceiroWithAssoc): FinanceiroRecord['status'] => {
-  if (row.status === 'pendente' && row.data_vencimento && row.data_vencimento < localDate()) return 'atrasado';
+  if (row.status === 'pendente' && row.data_vencimento && row.data_vencimento < businessDate()) return 'atrasado';
   return row.status;
 };
 
@@ -93,7 +86,7 @@ function FinanceiroContent() {
       tipo: 'mensalidade',
       status: 'pendente',
       valor: 0,
-      data_vencimento: localDate(),
+      data_vencimento: businessDate(),
     });
     setCreating(true);
     setEditing(null);
@@ -134,7 +127,7 @@ function FinanceiroContent() {
       : null;
 
     if (payload.status === 'pago' && !payload.data_pagamento) {
-      payload.data_pagamento = localDate();
+      payload.data_pagamento = businessDate();
     }
     if (payload.status !== 'pago') {
       payload.data_pagamento = null;
