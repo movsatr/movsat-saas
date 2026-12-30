@@ -43,6 +43,7 @@ export function Estoque() {
   const [movementQuantity, setMovementQuantity] = useState(1);
   const [movementNotes, setMovementNotes] = useState('');
   const [movementSaving, setMovementSaving] = useState(false);
+  const [movementKey, setMovementKey] = useState('');
   const canChangeForm = creating ? canCreate : canEdit;
 
   const loadData = async () => {
@@ -106,7 +107,7 @@ export function Estoque() {
       p_estoque_id: movementTarget.id,
       p_tipo: movementType,
       p_quantidade: movementQuantity,
-      p_chave_idempotencia: crypto.randomUUID(),
+      p_chave_idempotencia: movementKey,
       p_ordem_servico_id: null,
       p_observacoes: movementNotes.trim() || null,
     });
@@ -159,7 +160,7 @@ export function Estoque() {
     {
       key: 'actions', header: '', render: (row) => (
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          {canEdit && <button onClick={() => { setMovementTarget(row); setMovementType('entrada'); setMovementQuantity(1); setMovementNotes(''); }} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Movimentar saldo"><ArrowDownToLine className="w-4 h-4 text-emerald-600" /></button>}
+          {canEdit && <button onClick={() => { setMovementTarget(row); setMovementType('entrada'); setMovementQuantity(1); setMovementNotes(''); setMovementKey(crypto.randomUUID()); }} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Movimentar saldo"><ArrowDownToLine className="w-4 h-4 text-emerald-600" /></button>}
           {canEdit && <button onClick={() => openEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Editar dados do item"><Pencil className="w-4 h-4 text-slate-500" /></button>}
           {canDelete && <button onClick={() => setDeleteTarget(row)} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" title="Excluir"><Trash2 className="w-4 h-4 text-red-500" /></button>}
         </div>
