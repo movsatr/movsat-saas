@@ -96,5 +96,41 @@ BEGIN
 END;
 $function$;
 
+-- The same transaction-level lock is used by role changes and profile deletion.
+-- This database guard is the final invariant, including service-role deletes.
+CREATE OR REPLACE FUNCTION public.prevent_last_admin_profile_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $trigger$
+DECLARE
+  v_remaining_admins integer;
+BEGIN
+  IF OLD.role = 'administrador' THEN
+    PERFORM pg_advisory_xact_lock(hashtext('movsat_admin_roster'));
+
+    SELECT count(*) INTO v_remaining_admins
+      FROM public.profiles
+     WHERE role = 'administrador'
+       AND id <> OLD.id;
+
+    IF v_remaining_admins = 0 THEN
+      RAISE EXCEPTION 'the last administrator cannot be deleted'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  RETURN OLD;
+END;
+$trigger$;
+
+REVOKE ALL ON FUNCTION public.prevent_last_admin_profile_delete() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_prevent_last_admin_profile_delete ON public.profiles;
+CREATE TRIGGER trg_prevent_last_admin_profile_delete
+BEFORE DELETE ON public.profiles
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_last_admin_profile_delete();
+
 REVOKE ALL ON FUNCTION public.set_user_role(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_user_role(uuid, text) TO authenticated;
