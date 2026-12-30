@@ -14,8 +14,8 @@ test('associate lifecycle has an explicit active/inactive status with safe defau
   assert.match(migration, /ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ativo'/);
   assert.match(migration, /CHECK \(status IN \('ativo', 'inativo'\)\)/);
   assert.match(associatesPage, /handleToggleStatus/);
-  assert.match(associatesPage, /Associado inativado/);
-  assert.match(associatesPage, /Associado reativado/);
+  assert.match(associatesPage, /Cliente inativado/);
+  assert.match(associatesPage, /Cliente reativado/);
 });
 
 test('lifecycle migration uses valid dollar-quoted PL/pgSQL bodies', () => {
@@ -36,6 +36,6 @@ test('inactive associates do not receive recurring monthly charges', () => {
 test('inactive associates cannot receive new finance records or service orders', () => {
   assert.match(migration, /trg_prevent_inactive_associate_os_insert/);
   assert.match(migration, /trg_prevent_inactive_associate_financeiro_insert/);
-  assert.match(financePage, /Associado inativo não pode receber novos lançamentos financeiros/);
-  assert.match(osPage, /Associado inativo não pode receber novas ordens de serviço/);
+  assert.match(financePage, /Cliente inativo não pode receber novos lançamentos financeiros/);
+  assert.match(osPage, /Cliente inativo não pode receber novas ordens de serviço/);
 });
