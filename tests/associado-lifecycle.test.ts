@@ -20,6 +20,9 @@ test('associate lifecycle has an explicit active/inactive status with safe defau
 
 test('inactive associates do not receive recurring monthly charges', () => {
   assert.match(migration, /WHERE a\.status = 'ativo'[\s\S]*?COALESCE\(a\.valor_mensalidade, 0\) > 0/);
+  assert.match(migration, /trg_associado_billing_start_on_reactivation/);
+  assert.match(migration, /NEW\.cobranca_desde := \(now\(\) AT TIME ZONE 'America\/Sao_Paulo'\)::date/);
+  assert.match(migration, /date_trunc\('month', a\.cobranca_desde\)/);
 });
 
 test('inactive associates cannot receive new finance records or service orders', () => {
