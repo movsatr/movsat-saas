@@ -59,7 +59,7 @@ export function Associados() {
       }
     } catch (err) {
       if (mountedRef.current) {
-        setLoadError(err instanceof Error ? err.message : 'Falha ao carregar associados.');
+        setLoadError(err instanceof Error ? err.message : 'Falha ao carregar clientes.');
       }
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -300,7 +300,7 @@ export function Associados() {
       vehiclesCreated = Number(result.vehicles_created ?? 0);
       linksUpdated = Number(result.links_updated ?? 0);
       skipped = Number(result.skipped ?? 0);
-      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' associados, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
+      toast.success('Dados aproveitados no MovSat: ' + associatesCreated + ' clientes, ' + trackersCreated + ' rastreadores, ' + vehiclesCreated + ' veículos novos e ' + linksUpdated + ' vínculos atualizados. ' + skipped + ' veículos sem dados mínimos foram ignorados.');
       await loadData();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao aproveitar os dados da Softruck.';
@@ -371,11 +371,11 @@ export function Associados() {
 
   const handleSave = async () => {
     if (editing && !canEdit) {
-      toast.error('Seu perfil não pode editar associados');
+      toast.error('Seu perfil não pode editar clientes');
       return;
     }
     if (creating && !canCreate) {
-      toast.error('Seu perfil não pode criar associados');
+      toast.error('Seu perfil não pode criar clientes');
       return;
     }
 
@@ -424,14 +424,14 @@ export function Associados() {
       : await supabase.from('associados').insert(payload);
 
     if (error) { toast.error(friendlyError(error, 'associados')); return; }
-    toast.success(editing ? 'Associado atualizado com sucesso' : 'Associado criado com sucesso');
+    toast.success(editing ? 'Cliente atualizado com sucesso' : 'Cliente criado com sucesso');
     closeDrawer();
     loadData();
   };
 
   const handleToggleStatus = async (row: AssociadoWithRelations) => {
     if (!canEdit) {
-      toast.error('Seu perfil não pode alterar o status do associado');
+      toast.error('Seu perfil não pode alterar a situação do cliente');
       return;
     }
     const nextStatus = row.status === 'ativo' ? 'inativo' : 'ativo';
@@ -447,20 +447,20 @@ export function Associados() {
       item.id === row.id ? { ...item, status: nextStatus } : item
     ));
     toast.success(nextStatus === 'ativo'
-      ? 'Associado reativado. Novas operações e cobranças recorrentes liberadas.'
-      : 'Associado inativado. Novas operações e cobranças recorrentes bloqueadas.');
+      ? 'Cliente reativado. Novas operações e cobranças recorrentes liberadas.'
+      : 'Cliente inativado. Novas operações e cobranças recorrentes bloqueadas.');
   };
 
   const handleDelete = async () => {
     if (!canDelete) {
-      toast.error('Seu perfil não pode excluir associados');
+      toast.error('Seu perfil não pode excluir clientes');
       setDeleteTarget(null);
       return;
     }
     if (!deleteTarget) return;
     const { error } = await supabase.from('associados').delete().eq('id', deleteTarget.id);
     if (error) { toast.error(friendlyError(error, 'associados')); return; }
-    toast.success('Associado excluído com sucesso');
+    toast.success('Cliente excluído com sucesso');
     setDeleteTarget(null);
     loadData();
   };
@@ -491,9 +491,9 @@ export function Associados() {
   return (
     <div>
       <PageHeader
-        title="Associados"
-        subtitle={`${data.length} associados cadastrados${search ? ` • ${filtered.length} na busca` : ''}`}
-        action={canCreate ? <Button onClick={openCreate}><Plus className="w-4 h-4" /> Novo Associado</Button> : undefined}
+        title="Clientes"
+        subtitle={`${data.length} clientes cadastrados${search ? ` • ${filtered.length} na busca` : ''}`}
+        action={canCreate ? <Button onClick={openCreate}><Plus className="w-4 h-4" /> Novo Cliente</Button> : undefined}
       />
 
 
@@ -532,7 +532,7 @@ export function Associados() {
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-400">
-                    {search ? 'Nenhum resultado para a busca.' : 'Nenhum associado cadastrado.'}
+                    {search ? 'Nenhum resultado para a busca.' : 'Nenhum cliente cadastrado.'}
                   </td>
                 </tr>
               ) : (
@@ -555,7 +555,7 @@ export function Associados() {
                             type="button"
                             disabled={!canEdit}
                             onClick={() => void handleToggleStatus(row)}
-                            title={canEdit ? (row.status === 'ativo' ? 'Inativar associado' : 'Reativar associado') : 'Sem permissão para alterar situação'}
+                            title={canEdit ? (row.status === 'ativo' ? 'Inativar cliente' : 'Reativar cliente') : 'Sem permissão para alterar situação'}
                             className="disabled:cursor-default"
                           >
                             <Badge color={row.status === 'ativo' ? 'green' : 'slate'}>{row.status === 'ativo' ? 'Ativo' : 'Inativo'}</Badge>
@@ -670,7 +670,7 @@ export function Associados() {
 
       <CaseView
         open={creating || !!editing}
-        title={editing ? 'Editar Associado' : 'Novo Associado'}
+        title={editing ? 'Editar Cliente' : 'Novo Cliente'}
         onClose={closeDrawer}
         footer={
           <>
@@ -682,7 +682,7 @@ export function Associados() {
         <div className="space-y-4">
           <div>
             <label className="label">Nome *</label>
-            <input className="input" disabled={!canChangeForm} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do associado" />
+            <input className="input" disabled={!canChangeForm} value={form.nome ?? ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Nome do cliente" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -754,7 +754,7 @@ export function Associados() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Excluir Associado"
+        title="Excluir Cliente"
         message={`Tem certeza que deseja excluir "${deleteTarget?.nome}"? Esta ação não pode ser desfeita.`}
         confirmLabel="Excluir"
         onConfirm={handleDelete}
@@ -865,7 +865,7 @@ export function Associados() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o vínculo ativo mais recente é considerado como associado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
+              <p className="mt-2 text-xs text-slate-500">Quando a Softruck retorna vários usuários no mesmo veículo, o vínculo ativo mais recente é considerado como usuário vinculado. O IMEI identifica o rastreador; registros existentes são atualizados em vez de duplicados. Veículos sem placa, modelo ou ano válido não são cadastrados.</p>
             </>
           )}
           </div>
