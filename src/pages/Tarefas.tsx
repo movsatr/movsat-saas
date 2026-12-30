@@ -36,6 +36,8 @@ export function Tarefas() {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
+  const [attachments, setAttachments] = useState<Array<{ id: string; file_name: string; file_path: string }>>([]);
+  const [uploading, setUploading] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -157,7 +159,7 @@ export function Tarefas() {
               <CheckCircle2 className="w-3.5 h-3.5" /> Concluir
             </Button>
           )}
-          {canEditTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
+          {canEditTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={async () => { setEditing(t); setForm(t); const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', t.id).order('created_at', { ascending: false }); setAttachments(data || []); }}>
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>}
         </div>
@@ -294,6 +296,46 @@ export function Tarefas() {
               </select>
             </div>
           </div>
+          {editing && (
+            <section className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-white">Fotos e evidências</h3>
+              <p className="text-xs text-slate-500">Anexe fotos da execução, instalação ou situação encontrada.</p>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple className="input text-xs" disabled={uploading} onChange={async (e) => {
+                const files = Array.from(e.target.files || []);
+                if (!editing || !files.length) return;
+                setUploading(true);
+                try {
+                  const { data: auth } = await supabase.auth.getUser();
+                  for (const file of files) {
+                    const path = editing.id + '/' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                    const { error } = await supabase.storage.from('task-attachments').upload(path, file);
+                    if (error) throw error;
+                    const { error: rowError } = await supabase.from('task_attachments').insert({ task_id: editing.id, file_name: file.name, file_path: path, mime_type: file.type, uploaded_by: auth.user?.id || null });
+                    if (rowError) throw rowError;
+                  }
+                  const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', editing.id).order('created_at', { ascending: false });
+                  setAttachments(data || []);
+                  toast.success('Fotos anexadas');
+                } catch (error) {
+                  toast.error(friendlyError(error, 'anexos da tarefa'));
+                } finally {
+                  setUploading(false);
+                  e.target.value = '';
+                }
+              }} />
+              {uploading && <p className="text-xs text-slate-500">Enviando fotos...</p>}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {attachments.map((file) => {
+                  const { data } = supabase.storage.from('task-attachments').getPublicUrl(file.file_path);
+                  return <a key={file.id} href={data.publicUrl} target="_blank" rel="noreferrer" className="block rounded-lg border border-slate-200 dark:border-slate-700 p-2">
+                    <img src={data.publicUrl} alt={file.file_name} className="w-full h-24 object-cover rounded" />
+                    <span className="block text-xs truncate mt-1">{file.file_name}</span>
+                  </a>;
+                })}
+              </div>
+              {!attachments.length && <p className="text-xs text-slate-400">Nenhuma foto anexada.</p>}
+            </section>
+          )}
           {editing && (
             <div>
               <label className="label">Notas de Resolução</label>
