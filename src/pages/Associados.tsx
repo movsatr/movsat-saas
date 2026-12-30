@@ -108,6 +108,15 @@ export function Associados() {
       return;
     }
     setSoftruckLoading(true);
+    const failedAssociationLookup = softruckVehicles.find((vehicle) =>
+      vehicle.__usersLookupFailed === true || vehicle.__devicesLookupFailed === true
+    );
+    if (failedAssociationLookup) {
+      const plate = softruckPlate(failedAssociationLookup) || softruckId(failedAssociationLookup);
+      setSoftruckLoading(false);
+      toast.error('A Softruck não confirmou as associações de usuário/equipamento do veículo ' + plate + '. Consulte novamente; ausência de resposta não será tratada como vínculo vazio.');
+      return;
+    }
     let associatesCreated = 0;
     let trackersCreated = 0;
     let vehiclesCreated = 0;
