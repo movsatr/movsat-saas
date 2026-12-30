@@ -19,8 +19,8 @@ create policy task_attachments_insert on public.task_attachments for insert to a
 with check (public.get_user_role() = any(array['operador','supervisor','diretoria','administrador']) and uploaded_by = auth.uid());
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('task-attachments','task-attachments',true,10485760,array['image/jpeg','image/png','image/webp','image/heic'])
-on conflict (id) do update set public = true, file_size_limit = 10485760, allowed_mime_types = excluded.allowed_mime_types;
+values ('task-attachments','task-attachments',false,10485760,array['image/jpeg','image/png','image/webp','image/heic'])
+on conflict (id) do update set public = false, file_size_limit = 10485760, allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists task_attachments_storage_insert on storage.objects;
 create policy task_attachments_storage_insert on storage.objects for insert to authenticated
 with check (bucket_id = 'task-attachments' and public.get_user_role() = any(array['operador','supervisor','diretoria','administrador']));
