@@ -420,8 +420,8 @@ export function Associados() {
     if (payload.valor_mensalidade != null) payload.valor_mensalidade = Number(payload.valor_mensalidade);
 
     const { error } = editing
-      ? await supabase.from('associados').update(payload).eq('id', editing.id)
-      : await supabase.from('associados').insert(payload);
+      ? await supabase.from('clientes').update(payload).eq('id', editing.id)
+      : await supabase.from('clientes').insert(payload);
 
     if (error) { toast.error(friendlyError(error, 'associados')); return; }
     toast.success(editing ? 'Cliente atualizado com sucesso' : 'Cliente criado com sucesso');
@@ -436,7 +436,7 @@ export function Associados() {
     }
     const nextStatus = row.status === 'ativo' ? 'inativo' : 'ativo';
     const { error } = await supabase
-      .from('associados')
+      .from('clientes')
       .update({ status: nextStatus })
       .eq('id', row.id);
     if (error) {
@@ -458,7 +458,7 @@ export function Associados() {
       return;
     }
     if (!deleteTarget) return;
-    const { error } = await supabase.from('associados').delete().eq('id', deleteTarget.id);
+    const { error } = await supabase.from('clientes').delete().eq('id', deleteTarget.id);
     if (error) { toast.error(friendlyError(error, 'associados')); return; }
     toast.success('Cliente excluído com sucesso');
     setDeleteTarget(null);
