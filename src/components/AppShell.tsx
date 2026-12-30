@@ -34,7 +34,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: PAGE_ACCESS['dashboard'] },
-  { key: 'associados', label: 'Associados', icon: Users, roles: PAGE_ACCESS['associados'] },
+  { key: 'associados', label: 'Clientes', icon: Users, roles: PAGE_ACCESS['associados'] },
   { key: 'rastreadores', label: 'Rastreadores', icon: Truck, roles: PAGE_ACCESS['rastreadores'] },
   { key: 'veiculos', label: 'Veículos', icon: Car, roles: PAGE_ACCESS['veiculos'] },
   { key: 'ordens', label: 'Ordens de Serviço', icon: Wrench, roles: PAGE_ACCESS['ordens'] },
