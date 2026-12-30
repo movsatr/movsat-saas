@@ -156,15 +156,9 @@ export function Administrador() {
       )
     );
 
-    await supabase.from('atividades').insert({
-      tipo: 'usuario_perfil_alterado',
-      descricao: `Perfil de ${user.name} alterado de ${roleLabels[user.role]} para ${roleLabels[role]}.`,
-      modulo: 'administrador',
-      usuario_id: profile?.id ?? null,
-      usuario_name: profile?.name ?? null,
-    });
-
-    setSuccess(`Perfil de ${user.name} atualizado.`);
+    // A RPC set_user_role registra a auditoria na mesma transação da alteração.
+    // Não gravar diretamente em atividades: INSERT do cliente foi revogado por segurança.
+    setSuccess(`Perfil de ${user.name} atualizado e auditado.`);
     setSaving(null);
 
     loadAudit();
