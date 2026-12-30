@@ -176,6 +176,11 @@ export interface Task {
   financial_impact: number;
   resolution_notes: string | null;
   source_event: string | null;
+  source_system?: string | null;
+  external_id?: string | null;
+  external_url?: string | null;
+  source_status?: string | null;
+  source_metadata?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }

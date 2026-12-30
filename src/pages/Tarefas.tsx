@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   ListTodo, Plus, Filter, ArrowRight, CheckCircle2, Clock,
-  AlertTriangle, DollarSign,
+  AlertTriangle, DollarSign, ExternalLink,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,6 +31,7 @@ export function Tarefas() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
+  const [filterSourceStatus, setFilterSourceStatus] = useState<string>('all');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
@@ -98,6 +99,7 @@ export function Tarefas() {
   const filtered = tasks.filter((t) => {
     if (filterStatus !== 'all' && t.status !== filterStatus) return false;
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
+    if (filterSourceStatus !== 'all' && t.source_status !== filterSourceStatus) return false;
     if (onlyOverdue && !(t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today)) return false;
     if (onlyWithImpact && (t.status === 'concluida' || Number(t.financial_impact) === 0)) return false;
     return true;
@@ -122,6 +124,19 @@ export function Tarefas() {
     },
     { key: 'priority', header: 'Prioridade', sortable: true, render: (t) => <PriorityBadge priority={t.priority} /> },
     { key: 'status', header: 'Status', sortable: true, render: (t) => <StatusBadge status={t.status === 'pendente' ? 'pendente_task' : t.status} /> },
+    {
+      key: 'source_status', header: 'Origem / Etapa', sortable: true,
+      render: (t) => t.source_system === 'trello' ? (
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs text-slate-600 dark:text-slate-300">{t.source_status || 'Trello'}</span>
+          {t.external_url && (
+            <a href={t.external_url} target="_blank" rel="noreferrer" title="Abrir cartão original no Trello" className="text-slate-400 hover:text-red-600">
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+        </div>
+      ) : <span className="text-xs text-slate-400">MovSat OS</span>,
+    },
     { key: 'owner', header: 'Responsável', sortable: true, render: (t) => <span className="text-xs">{t.owner}</span> },
     {
       key: 'deadline', header: 'Prazo', sortable: true,
@@ -185,6 +200,15 @@ export function Tarefas() {
           <option value="alta">Alta</option>
           <option value="normal">Normal</option>
           <option value="baixa">Baixa</option>
+        </select>
+        <select value={filterSourceStatus} onChange={(e) => setFilterSourceStatus(e.target.value)} className="text-xs px-2 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+          <option value="all">Todas as etapas de origem</option>
+          <option value="VALIDADO/AGUARDANDO AGENDAR">Validado / Aguardando agendar</option>
+          <option value="AGENDADO">Agendado</option>
+          <option value="ATIVO">Ativo</option>
+          <option value="MANUTENÇÃO">Manutenção</option>
+          <option value="RETIRAR - CHIP 1NCE">Retirar - Chip 1NCE</option>
+          <option value="RETIRAR - INATIVOS ATLAS">Retirar - Inativos Atlas</option>
         </select>
       </div>
 
