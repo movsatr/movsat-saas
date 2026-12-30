@@ -134,10 +134,10 @@ Correção implementada na PR #42:
 ### Pontos que ainda exigem aprofundamento
 1. **Concorrência de inicialização:** `initializeAuth()` e `onAuthStateChange` podem carregar o perfil em paralelo. Precisamos verificar se uma resposta antiga pode sobrescrever o estado de uma sessão mais recente e se o timeout de oito segundos é cancelado quando a consulta termina.
 2. **Falha versus ausência de perfil:** `loadProfile` retorna `null` tanto para erro/timeout quanto para perfil realmente inexistente. A interface precisa distinguir falha temporária de identidade sem perfil, sem conceder acesso em nenhum dos casos.
-3. **Gestão do ciclo de vida:** criação existe, mas ainda não há fluxo administrativo completo e comprovado para redefinir senha, desativar/reativar usuário e revogar sessões. Essas operações devem usar Edge Functions/RPCs com verificação server-side, nunca expor service role nem manipular senha de outro usuário no cliente.
-4. **Último administrador:** antes de permitir desativação ou rebaixamento de administradores, o banco deve impedir que a organização fique sem um administrador ativo.
+3. **Gestão do ciclo de vida:** criação, alteração de papel e exclusão de acesso estão implementadas na PR #42 por Edge Function/RPC com validação server-side. Redefinição de senha, desativação/reativação e revogação administrativa de sessões continuam pendentes. Nunca expor service role nem manipular senha de outro usuário no cliente.
+4. **Último administrador:** a PR #42 bloqueia exclusão do último administrador na Edge Function e rebaixamento do último administrador na RPC `set_user_role`. A regra precisa ser validada em ambiente controlado, inclusive sob concorrência.
 5. **CORS da Edge Function:** `create-user` usa origem curinga. Avaliar allowlist dos domínios oficiais e previews necessários, sem quebrar o fluxo de autenticação.
-6. **Auditoria de criação:** `create-user` trata falha de auditoria como não fatal. A criação pode concluir sem evento de auditoria. Definir se a auditoria deve ser transacional ou se deve haver fila/reconciliação.
+6. **Auditoria de criação e exclusão:** `create-user` reverte o perfil e a conta Auth recém-criados quando a auditoria falha. `delete-user` registra a solicitação antes da exclusão e atualiza o evento com sucesso/falha; validar o comportamento operacional e a reconciliação de falhas parciais.
 7. **Matriz de permissões:** comparar cada ação real da UI com policy/RPC correspondente. A matriz visual não é prova de autorização no banco.
 
 ### Observação de segurança
