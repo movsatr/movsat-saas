@@ -11,7 +11,7 @@ Sistema operacional da MovSat para gestão da operação de rastreamento veicula
 
 ## Módulos
 
-Dashboard, Associados, Rastreadores, Veículos, Ordens de Serviço, Prestadores, Estoque, Financeiro, Base Técnica, Inteligência, Automação, Tarefas e Administração.
+Dashboard, Clientes, Rastreadores, Veículos, Ordens de Serviço, Prestadores, Estoque, Financeiro, Base Técnica, Inteligência, Automação, Tarefas e Administração.
 
 ## Perfis e permissões
 
@@ -31,7 +31,7 @@ A consulta de usuários solicita os dados necessários ao vínculo e ordena as a
 
 As credenciais `SOFTRUCK_API_USERNAME` e `SOFTRUCK_PASSWORD` permanecem exclusivamente nos Secrets do Supabase. Nunca configurar credenciais em variáveis `VITE_*`, commits ou logs.
 
-A tela **Associados** mantém a consulta da frota em uma seção compacta no final da página. A consulta pode ser armazenada em `softruck_fleet_cache`; consultar a frota não deve alterar os dados locais. A gravação ocorre somente quando um usuário autorizado aciona a importação e as validações prévias são aprovadas.
+A tela **Clientes** mantém a consulta da frota em uma seção compacta no final da página. A consulta pode ser armazenada em `softruck_fleet_cache`; consultar a frota não deve alterar os dados locais. A gravação ocorre somente quando um usuário autorizado aciona a importação e as validações prévias são aprovadas.
 
 ## Regras operacionais importantes
 
