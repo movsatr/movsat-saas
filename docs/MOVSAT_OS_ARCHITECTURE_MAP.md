@@ -22,7 +22,7 @@ A regra arquitetural é que uma operação relevante deve produzir efeitos coere
 |---|---|---|
 | AuthContext / AppShell | Sessão, perfil, navegação e acesso às áreas | Supabase Auth, profiles, matriz de papéis |
 | Administração | Usuários, perfis e auditoria | Edge Function create-user, RPC set_user_role, profiles, atividades |
-| Associados | Cadastro e situação comercial/operacional do cliente | Veículos, rastreadores, financeiro, Softruck |
+| Clientes | Cadastro e situação comercial/operacional do cliente (tabela legada `associados`) | Veículos, rastreadores, financeiro, Softruck |
 | Veículos | Identidade do veículo e vínculo com associado/rastreador | Associados, rastreadores, OS |
 | Rastreadores | IMEI, estado, titularidade e vínculo físico | Estoque, veículos, OS |
 | Ordens de Serviço | Instalação, remoção, troca e execução | Associados, veículos, rastreadores, estoque, prestadores |
@@ -148,9 +148,9 @@ A migration 018 recriou INSERT em `atividades` e `notifications`; a migration 02
 A situação comercial/operacional do associado é separada de inadimplência e situação do equipamento:
 
 - `status`: `ativo` ou `inativo`; novos cadastros começam ativos.
-- A lista de Associados permite alterar a situação por um controle compacto, sem confundir inativação com exclusão.
-- Associado inativo não pode receber novas ordens de serviço nem novos lançamentos financeiros.
-- Mensalidades recorrentes são geradas apenas para associados ativos.
+- A lista de Clientes permite alterar a situação por um controle compacto, sem confundir inativação com exclusão.
+- Cliente inativo não pode receber novas ordens de serviço nem novos lançamentos financeiros.
+- Mensalidades recorrentes são geradas apenas para clientes ativos.
 - `cobranca_desde` registra o início do ciclo vigente. Ao reativar, a data é reiniciada no fuso de São Paulo para não cobrar retroativamente meses em que o associado esteve inativo.
 - Registros financeiros já existentes permanecem disponíveis para consulta, edição e baixa após a inativação.
 
