@@ -68,7 +68,7 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF jsonb_typeof(p_vehicles) <> 'array' THEN
+  IF p_vehicles IS NULL OR jsonb_typeof(p_vehicles) <> 'array' THEN
     RAISE EXCEPTION 'O lote da Softruck deve ser uma lista de veículos.'
       USING ERRCODE = '22023';
   END IF;
@@ -84,7 +84,7 @@ BEGIN
   -- Reject duplicate normalized plates or IMEIs inside the incoming batch.
   IF EXISTS (
     SELECT 1
-      FROM jsonb_array_elements(p_vehicles) AS item
+      FROM jsonb_array_elements(p_vehicles) AS entries(item)
      WHERE nullif(regexp_replace(upper(trim(coalesce(item->>'plate', ''))), '[^[:alnum:]]', '', 'g'), '') IS NOT NULL
      GROUP BY regexp_replace(upper(trim(item->>'plate')), '[^[:alnum:]]', '', 'g')
     HAVING count(*) > 1
@@ -95,7 +95,7 @@ BEGIN
 
   IF EXISTS (
     SELECT 1
-      FROM jsonb_array_elements(p_vehicles) AS item
+      FROM jsonb_array_elements(p_vehicles) AS entries(item)
      WHERE nullif(regexp_replace(trim(coalesce(item->>'imei', '')), '\s+', '', 'g'), '') IS NOT NULL
      GROUP BY regexp_replace(trim(item->>'imei'), '\s+', '', 'g')
     HAVING count(*) > 1
