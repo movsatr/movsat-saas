@@ -49,7 +49,6 @@ const navItems: NavItem[] = [
 ];
 
 /* =========================================================
-   /* =========================================================
    GRUPOS DO MENU
    ========================================================= */
 
@@ -137,19 +136,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       task.status === 'pendente' ||
       task.status === 'em_andamento'
   ).length;
-
-  /* =======================================================
-     DEBUG ADMIN
-     ======================================================= */
-
-  useEffect(() => {
-    console.log('MOVSAT OS - AUTENTICAÇÃO:', {
-      profile,
-      role,
-      isAdministrator: role === 'administrador',
-      currentPage: page,
-    });
-  }, [profile, role, page]);
 
   /* =======================================================
      CARREGAR NOTIFICAÇÕES E TAREFAS
