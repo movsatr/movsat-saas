@@ -127,27 +127,41 @@ BEGIN
     v_associado_id := NULL;
     IF v_user_name IS NOT NULL THEN
       IF v_user_cpf IS NOT NULL THEN
+        SELECT count(*) INTO v_count
+          FROM public.associados
+         WHERE regexp_replace(coalesce(cpf_cnpj, ''), '[^0-9A-Za-z]', '', 'g')
+             = regexp_replace(v_user_cpf, '[^0-9A-Za-z]', '', 'g');
+      ELSIF v_user_email IS NOT NULL THEN
+        SELECT count(*) INTO v_count
+          FROM public.associados
+         WHERE lower(trim(coalesce(email, ''))) = v_user_email;
+      ELSE
+        SELECT count(*) INTO v_count
+          FROM public.associados
+         WHERE lower(trim(nome)) = lower(trim(v_user_name));
+      END IF;
+
+      IF v_count > 1 THEN
+        RAISE EXCEPTION 'Há mais de um associado correspondente a "%". Corrija a duplicidade antes de importar a frota.', v_user_name
+          USING ERRCODE = '23505';
+      END IF;
+
+      IF v_count = 1 AND v_user_cpf IS NOT NULL THEN
         SELECT id INTO v_associado_id
           FROM public.associados
          WHERE regexp_replace(coalesce(cpf_cnpj, ''), '[^0-9A-Za-z]', '', 'g')
              = regexp_replace(v_user_cpf, '[^0-9A-Za-z]', '', 'g')
-         ORDER BY created_at
-         LIMIT 1
-         FOR UPDATE;
-      ELSIF v_user_email IS NOT NULL THEN
+         LIMIT 1 FOR UPDATE;
+      ELSIF v_count = 1 AND v_user_email IS NOT NULL THEN
         SELECT id INTO v_associado_id
           FROM public.associados
          WHERE lower(trim(coalesce(email, ''))) = v_user_email
-         ORDER BY created_at
-         LIMIT 1
-         FOR UPDATE;
-      ELSE
+         LIMIT 1 FOR UPDATE;
+      ELSIF v_count = 1 THEN
         SELECT id INTO v_associado_id
           FROM public.associados
          WHERE lower(trim(nome)) = lower(trim(v_user_name))
-         ORDER BY created_at
-         LIMIT 1
-         FOR UPDATE;
+         LIMIT 1 FOR UPDATE;
       END IF;
 
       IF v_associado_id IS NULL THEN
