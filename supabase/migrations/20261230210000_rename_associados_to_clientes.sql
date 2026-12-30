@@ -17,6 +17,17 @@ $$;
 COMMENT ON TABLE public.clientes IS
   'Cadastro principal de clientes MovSat. Mantém os IDs históricos usados por financeiro, veículos, rastreadores, tarefas e ordens de serviço.';
 
+-- Backward-compatible, automatically updatable view for legacy database routines
+-- (including the atomic Softruck importer) that still use public.associados.
+-- security_invoker keeps the underlying clientes RLS policies in force.
+CREATE VIEW public.associados
+WITH (security_invoker = true)
+AS SELECT * FROM public.clientes;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.associados TO authenticated;
+COMMENT ON VIEW public.associados IS
+  'Compatibilidade temporária: a tabela principal é public.clientes. Novos módulos devem consultar clientes.';
+
 -- Keep schema object names aligned with the new table name.
 DO $$
 BEGIN
