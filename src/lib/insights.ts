@@ -24,11 +24,11 @@ function daysSince(date: string): number {
 
 export async function loadSupervisorData(): Promise<SupervisorData> {
   const [osRes, trackerRes, custRes, stockRes, finRes, eventsRes, tasksRes] = await Promise.all([
-    supabase.from('ordens_servico').select('*, associado:associados!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
-    supabase.from('rastreadores').select('*, associado:associados!inner(nome), veiculo:veiculos(placa,modelo)').in('status', ['com_problema', 'inativo']),
-    supabase.from('associados').select('*'),
+    supabase.from('ordens_servico').select('*, associado:clientes!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
+    supabase.from('rastreadores').select('*, associado:clientes!inner(nome), veiculo:veiculos(placa,modelo)').in('status', ['com_problema', 'inativo']),
+    supabase.from('clientes').select('*'),
     supabase.from('estoque').select('*'),
-    supabase.from('financeiro').select('*, associado:associados!inner(nome)').in('status', ['pendente', 'atrasado']),
+    supabase.from('financeiro').select('*, associado:clientes!inner(nome)').in('status', ['pendente', 'atrasado']),
     supabase.from('events').select('*').order('created_at', { ascending: false }).limit(20),
     supabase.from('tasks').select('*').order('deadline', { ascending: true }),
   ]);
@@ -137,7 +137,7 @@ export interface DiretoriaChartData {
 
 export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData; records: { customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } }> {
   const [custRes, trackerRes, finRes] = await Promise.all([
-    supabase.from('associados').select('*'),
+    supabase.from('clientes').select('*'),
     supabase.from('rastreadores').select('*'),
     supabase.from('financeiro').select('*'),
   ]);
