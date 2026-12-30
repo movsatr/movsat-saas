@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { businessDate } from '@/lib/dates';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
@@ -61,7 +62,7 @@ export function OrdensServico() {
       tipo: 'instalacao',
       status: 'aberta',
       prioridade: 'normal',
-      data_abertura: now.toISOString().slice(0, 10),
+      data_abertura: businessDate(),
     });
     setCreating(true);
     setEditing(null);
@@ -107,7 +108,7 @@ export function OrdensServico() {
       editing?.status !== 'concluida';
 
     if (payload.status === 'concluida' && !payload.data_conclusao) {
-      payload.data_conclusao = new Date().toISOString().slice(0, 10);
+      payload.data_conclusao = businessDate();
     }
 
     if (isConcludingInstallation && form.rastreador_id && form.veiculo_id) {
