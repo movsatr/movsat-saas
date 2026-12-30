@@ -181,8 +181,8 @@ export function Administrador() {
       return;
     }
 
-    if (newUser.password.length < 6) {
-      setError('A senha inicial deve ter pelo menos 6 caracteres.');
+    if (newUser.password.length < 8) {
+      setError('A senha inicial deve ter pelo menos 8 caracteres.');
       setCreating(false);
       return;
     }
@@ -608,7 +608,7 @@ export function Administrador() {
                       password: event.target.value,
                     }))
                   }
-                  placeholder="Mínimo de 6 caracteres"
+                  placeholder="Mínimo de 8 caracteres"
                   className="w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-slate-700"
                   disabled={creating}
                 />
