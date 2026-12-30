@@ -38,8 +38,8 @@ export function OrdensServico() {
 
   const loadData = async () => {
     const [osRes, assocRes, rastRes, veicRes, prestRes] = await Promise.all([
-      supabase.from('ordens_servico').select('*, associado:associados(nome), rastreador:rastreadores(imei), veiculo:veiculos(placa,modelo), prestador:prestadores(nome)').order('data_abertura', { ascending: false }),
-      supabase.from('associados').select('id, nome, status').order('nome'),
+      supabase.from('ordens_servico').select('*, associado:clientes(nome), rastreador:rastreadores(imei), veiculo:veiculos(placa,modelo), prestador:prestadores(nome)').order('data_abertura', { ascending: false }),
+      supabase.from('clientes').select('id, nome, status').order('nome'),
       supabase.from('rastreadores').select('id, imei, associado_id, status').order('imei'),
       supabase.from('veiculos').select('id, placa, modelo, ano, associado_id, rastreador_id').order('placa'),
       supabase.from('prestadores').select('id, nome, especialidade, status').order('nome'),
