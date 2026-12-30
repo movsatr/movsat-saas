@@ -1,8 +1,17 @@
 -- Keep the commercial/operational lifecycle separate from payment and equipment status.
 ALTER TABLE public.associados
-  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ativo';
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ativo',
+  ADD COLUMN IF NOT EXISTS cobranca_desde date;
 
-DO $$
+UPDATE public.associados
+   SET cobranca_desde = COALESCE(data_cadastro, (created_at AT TIME ZONE 'America/Sao_Paulo')::date)
+ WHERE cobranca_desde IS NULL;
+
+ALTER TABLE public.associados
+  ALTER COLUMN cobranca_desde SET DEFAULT ((now() AT TIME ZONE 'America/Sao_Paulo')::date),
+  ALTER COLUMN cobranca_desde SET NOT NULL;
+
+DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -45,7 +54,7 @@ BEGIN
     m.competencia
   FROM public.associados AS a
   CROSS JOIN LATERAL generate_series(
-    date_trunc('month', COALESCE(a.data_cadastro, (a.created_at AT TIME ZONE 'America/Sao_Paulo')::date))::date,
+    date_trunc('month', a.cobranca_desde)::date,
     date_trunc('month', v_hoje)::date,
     interval '1 month'
   ) AS serie(mes)
@@ -56,14 +65,14 @@ BEGIN
     SELECT (
       m.competencia
       + LEAST(
-          EXTRACT(DAY FROM COALESCE(a.data_cadastro, (a.created_at AT TIME ZONE 'America/Sao_Paulo')::date))::integer,
+          EXTRACT(DAY FROM a.cobranca_desde)::integer,
           EXTRACT(DAY FROM (m.competencia + interval '1 month - 1 day'))::integer
         ) - 1
     )::date AS data_vencimento
   ) AS vencimento
   WHERE a.status = 'ativo'
     AND COALESCE(a.valor_mensalidade, 0) > 0
-    AND COALESCE(a.data_cadastro, (a.created_at AT TIME ZONE 'America/Sao_Paulo')::date) <= v_hoje
+    AND a.cobranca_desde <= v_hoje
   ON CONFLICT (associado_id, competencia)
     WHERE tipo = 'mensalidade'
       AND associado_id IS NOT NULL
@@ -77,6 +86,29 @@ $$;
 
 REVOKE ALL ON FUNCTION public.gerar_mensalidades_recorrentes() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.gerar_mensalidades_recorrentes() TO authenticated;
+
+-- Reactivation starts a new billing cycle from the local business date.
+-- This prevents missed inactive months from being generated retroactively.
+CREATE OR REPLACE FUNCTION public.set_associado_billing_start_on_reactivation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $
+BEGIN
+  IF OLD.status = 'inativo' AND NEW.status = 'ativo' THEN
+    NEW.cobranca_desde := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.set_associado_billing_start_on_reactivation() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_associado_billing_start_on_reactivation ON public.associados;
+CREATE TRIGGER trg_associado_billing_start_on_reactivation
+BEFORE UPDATE OF status ON public.associados
+FOR EACH ROW
+EXECUTE FUNCTION public.set_associado_billing_start_on_reactivation();
 
 -- A client cannot bypass the lifecycle rule by writing directly to the API.
 -- Existing financial records may still be updated/settled after deactivation.
