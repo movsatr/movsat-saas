@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
-import { DataTable, PageHeader, type Column } from '@/components/DataTable';
+import { PageHeader } from '@/components/DataTable';
 import { CaseView } from '@/components/CaseView';
 import {
   Button, PriorityBadge, StatusBadge, LoadingSpinner,
@@ -20,6 +20,7 @@ export function Tarefas() {
   const role = profile?.role;
   const canManageTasks = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
   const canCreate = canManageTasks;
+  const canEditTasks = !!role;
   const canSeeFinancial = role === 'diretoria' || role === 'administrador';
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -30,11 +31,15 @@ export function Tarefas() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [filterSourceStatus, setFilterSourceStatus] = useState<string>('all');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyWithImpact, setOnlyWithImpact] = useState(false);
   const [form, setForm] = useState<Partial<Task>>({});
+  const [attachments, setAttachments] = useState<Array<{ id: string; file_name: string; file_path: string; signed_url: string }>>([]);
+  const [uploading, setUploading] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -54,7 +59,7 @@ export function Tarefas() {
   useEffect(() => { load(); }, []);
 
   const handleSave = async () => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
+    if (!canEditTasks || (!editing && !canCreate)) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     if (!form.title) { toast.error('Título é obrigatório'); return; }
     const payload = {
       title: form.title,
@@ -85,7 +90,7 @@ export function Tarefas() {
   };
 
   const updateStatus = async (task: Task, status: Task['status']) => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
+    if (!canEditTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     const { error } = await supabase.from('tasks').update({ status }).eq('id', task.id);
     if (error) toast.error(friendlyError(error, 'tarefas'));
     else {
@@ -106,63 +111,18 @@ export function Tarefas() {
   });
 
 
+  const searched = filtered.filter((t) => { const q = search.trim().toLocaleLowerCase('pt-BR'); if (!q) return true; const customer = associados.find((a) => a.id === t.related_customer)?.nome || ''; return [t.title, t.description, t.owner, t.source_status, customer].some((v) => String(v || '').toLocaleLowerCase('pt-BR').includes(q)); });
+  const pageSize = 12;
+  const pageCount = Math.max(1, Math.ceil(searched.length / pageSize));
+  const visibleTasks = searched.slice((page - 1) * pageSize, page * pageSize);
+
   const overdue = tasks.filter((t) => t.status !== 'concluida' && t.status !== 'cancelada' && t.deadline && t.deadline < today);
   const pending = tasks.filter((t) => t.status === 'pendente');
   const inProgress = tasks.filter((t) => t.status === 'em_andamento');
   const completed = tasks.filter((t) => t.status === 'concluida');
   const totalImpact = tasks.filter((t) => t.status !== 'concluida').reduce((s, t) => s + Number(t.financial_impact), 0);
 
-  const columns: Column<Task>[] = [
-    {
-      key: 'title', header: 'Tarefa', sortable: true,
-      render: (t) => (
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{t.title}</p>
-          {t.description && <p className="text-xs text-slate-400 truncate mt-0.5">{t.description}</p>}
-        </div>
-      ),
-    },
-    { key: 'priority', header: 'Prioridade', sortable: true, render: (t) => <PriorityBadge priority={t.priority} /> },
-    { key: 'status', header: 'Status', sortable: true, render: (t) => <StatusBadge status={t.status === 'pendente' ? 'pendente_task' : t.status} /> },
-    {
-      key: 'source_status', header: 'Origem / Etapa', sortable: true,
-      render: (t) => t.source_system === 'trello' ? (
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs text-slate-600 dark:text-slate-300">{t.source_status || 'Trello'}</span>
-          {t.external_url && (
-            <a href={t.external_url} target="_blank" rel="noreferrer" title="Abrir cartão original no Trello" className="text-slate-400 hover:text-red-600">
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
-        </div>
-      ) : <span className="text-xs text-slate-400">MovSat OS</span>,
-    },
-    { key: 'owner', header: 'Responsável', sortable: true, render: (t) => <span className="text-xs">{t.owner}</span> },
-    {
-      key: 'deadline', header: 'Prazo', sortable: true,
-      render: (t) => {
-        if (!t.deadline) return <span className="text-xs text-slate-400">-</span>;
-        const isOverdue = t.deadline < today && t.status !== 'concluida' && t.status !== 'cancelada';
-        return <span className={`text-xs ${isOverdue ? 'text-red-600 dark:text-red-400 font-medium' : 'text-slate-500'}`}>{formatDate(t.deadline)}</span>;
-      },
-    },
-    { key: 'financial_impact', header: 'Impacto', sortable: true, render: (t) => canSeeFinancial && Number(t.financial_impact) > 0 ? <span className="text-xs font-medium text-red-600 dark:text-red-400">{formatCurrency(Number(t.financial_impact))}</span> : '-' },
-    {
-      key: 'actions', header: 'Ações',
-      render: (t) => (
-        <div className="flex items-center gap-1">
-          {canManageTasks && t.status !== 'concluida' && t.status !== 'cancelada' && (
-            <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => updateStatus(t, 'concluida')}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> Concluir
-            </Button>
-          )}
-          {canManageTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Button>}
-        </div>
-      ),
-    },
-  ];
+
 
   return (
     <div className="space-y-4">
@@ -212,7 +172,34 @@ export function Tarefas() {
         </select>
       </div>
 
-      {loading ? <LoadingSpinner /> : <DataTable data={filtered} columns={columns} searchKeys={['title', 'description', 'owner']} pageSize={15} emptyMessage="Nenhuma tarefa encontrada" />}
+      {loading ? <LoadingSpinner /> : (
+        <section className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div><h2 className="text-sm font-semibold text-slate-800 dark:text-white">Quadro de tarefas</h2><p className="text-xs text-slate-500">{searched.length} tarefa(s) encontradas</p></div>
+            <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Buscar por cliente, placa, tarefa ou responsável..." className="w-full sm:w-80 text-sm px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          </div>
+          {visibleTasks.length ? <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
+            {visibleTasks.map((t) => {
+              const customer = associados.find((a) => a.id === t.related_customer)?.nome;
+              const overdueTask = !!t.deadline && t.deadline < today && t.status !== 'concluida' && t.status !== 'cancelada';
+              return <article key={t.id} className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm hover:shadow-md transition-shadow">
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">{customer || t.title}</p>{customer && <p className="text-xs text-slate-500 mt-1">{t.title}</p>}</div><div className="flex flex-col items-end gap-1.5 shrink-0"><StatusBadge status={t.status === 'pendente' ? 'pendente_task' : t.status} /><PriorityBadge priority={t.priority} /></div></div>
+                {t.description && <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 leading-relaxed line-clamp-3">{t.description}</p>}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Responsável</p><p className="text-xs font-medium text-slate-700 dark:text-slate-200 mt-0.5">{t.owner || 'Não atribuído'}</p></div>
+                  <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Prazo</p><p className={`text-xs font-medium mt-0.5 ${overdueTask ? 'text-red-600' : 'text-slate-700 dark:text-slate-200'}`}>{t.deadline ? formatDate(t.deadline) : 'Sem prazo'}{overdueTask ? ' · Atrasada' : ''}</p></div>
+                  <div className="col-span-2"><p className="text-[10px] uppercase tracking-wide text-slate-400">Etapa de origem</p><div className="flex items-center gap-2 mt-0.5"><p className="text-xs text-slate-700 dark:text-slate-200">{t.source_status || 'MovSat OS'}</p>{t.external_url && <a href={t.external_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-xs">Ver Trello</a>}</div></div>
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  {canEditTasks && t.status !== 'concluida' && t.status !== 'cancelada' ? <Button variant="secondary" className="text-xs px-3 py-1.5" onClick={() => updateStatus(t, 'concluida')}><CheckCircle2 className="w-3.5 h-3.5" /> Concluir</Button> : <span className="text-[11px] text-slate-400">{t.status === 'concluida' ? 'Tarefa concluída' : ' '}</span>}
+                  {canEditTasks && <Button variant="ghost" className="text-xs px-3 py-1.5" onClick={async () => { setEditing(t); setForm(t); const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', t.id).order('created_at', { ascending: false }); const signed = await Promise.all((data || []).map(async (file) => ({ ...file, signed_url: (await supabase.storage.from('task-attachments').createSignedUrl(file.file_path, 3600)).data?.signedUrl || '' }))); setAttachments(signed); }}><ArrowRight className="w-3.5 h-3.5" /> Abrir tarefa</Button>}
+                </div>
+              </article>;
+            })}
+          </div> : <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-sm text-slate-500">Nenhuma tarefa encontrada com esses filtros.</div>}
+          {pageCount > 1 && <div className="flex items-center justify-between text-xs text-slate-500"><span>Página {page} de {pageCount}</span><div className="flex gap-2"><Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button><Button variant="secondary" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>Próxima</Button></div></div>}
+        </section>
+      )}
 
       <CaseView
         open={creating || !!editing}
@@ -221,7 +208,7 @@ export function Tarefas() {
         footer={
           <>
             <Button variant="secondary" onClick={() => { setEditing(null); setCreating(false); setForm({}); }}>Cancelar</Button>
-            {canManageTasks && <Button onClick={handleSave}>Salvar</Button>}
+            {canEditTasks && <Button onClick={handleSave}>Salvar alterações</Button>}
           </>
         }
       >
@@ -293,6 +280,46 @@ export function Tarefas() {
               </select>
             </div>
           </div>
+          {editing && (
+            <section className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-white">Fotos e evidências</h3>
+              <p className="text-xs text-slate-500">Anexe fotos da execução, instalação ou situação encontrada.</p>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple className="input text-xs" disabled={uploading} onChange={async (e) => {
+                const files = Array.from(e.target.files || []);
+                if (!editing || !files.length) return;
+                setUploading(true);
+                try {
+                  const { data: auth } = await supabase.auth.getUser();
+                  for (const file of files) {
+                    const path = editing.id + '/' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                    const { error } = await supabase.storage.from('task-attachments').upload(path, file);
+                    if (error) throw error;
+                    const { error: rowError } = await supabase.from('task_attachments').insert({ task_id: editing.id, file_name: file.name, file_path: path, mime_type: file.type, uploaded_by: auth.user?.id || null });
+                    if (rowError) throw rowError;
+                  }
+                  const { data } = await supabase.from('task_attachments').select('id,file_name,file_path').eq('task_id', editing.id).order('created_at', { ascending: false });
+                  const signed = await Promise.all((data || []).map(async (file) => ({ ...file, signed_url: (await supabase.storage.from('task-attachments').createSignedUrl(file.file_path, 3600)).data?.signedUrl || '' })));
+                  setAttachments(signed);
+                  toast.success('Fotos anexadas');
+                } catch (error) {
+                  toast.error(friendlyError(error, 'anexos da tarefa'));
+                } finally {
+                  setUploading(false);
+                  e.target.value = '';
+                }
+              }} />
+              {uploading && <p className="text-xs text-slate-500">Enviando fotos...</p>}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {attachments.map((file) => {
+                  return <a key={file.id} href={file.signed_url} target="_blank" rel="noreferrer" className="block rounded-lg border border-slate-200 dark:border-slate-700 p-2">
+                    <img src={file.signed_url} alt={file.file_name} className="w-full h-24 object-cover rounded" />
+                    <span className="block text-xs truncate mt-1">{file.file_name}</span>
+                  </a>;
+                })}
+              </div>
+              {!attachments.length && <p className="text-xs text-slate-400">Nenhuma foto anexada.</p>}
+            </section>
+          )}
           {editing && (
             <div>
               <label className="label">Notas de Resolução</label>
