@@ -30,7 +30,7 @@ export function Inteligencia() {
   const loadData = async () => {
     setLoading(true);
     const [assocRes, rastRes] = await Promise.all([
-      supabase.from('associados').select('*'),
+      supabase.from('clientes').select('*'),
       supabase.from('rastreadores').select('id, associado_id, status'),
     ]);
     setAssociados((assocRes.data || []) as Associado[]);
