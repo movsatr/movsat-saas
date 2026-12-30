@@ -20,6 +20,7 @@ export function Tarefas() {
   const role = profile?.role;
   const canManageTasks = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
   const canCreate = canManageTasks;
+  const canEditTasks = !!role;
   const canSeeFinancial = role === 'diretoria' || role === 'administrador';
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -54,7 +55,7 @@ export function Tarefas() {
   useEffect(() => { load(); }, []);
 
   const handleSave = async () => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
+    if (!canEditTasks || (!editing && !canCreate)) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     if (!form.title) { toast.error('Título é obrigatório'); return; }
     const payload = {
       title: form.title,
@@ -85,7 +86,7 @@ export function Tarefas() {
   };
 
   const updateStatus = async (task: Task, status: Task['status']) => {
-    if (!canManageTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
+    if (!canEditTasks) { toast.error('Você não tem permissão para alterar tarefas.'); return; }
     const { error } = await supabase.from('tasks').update({ status }).eq('id', task.id);
     if (error) toast.error(friendlyError(error, 'tarefas'));
     else {
@@ -151,12 +152,12 @@ export function Tarefas() {
       key: 'actions', header: 'Ações',
       render: (t) => (
         <div className="flex items-center gap-1">
-          {canManageTasks && t.status !== 'concluida' && t.status !== 'cancelada' && (
+          {canEditTasks && t.status !== 'concluida' && t.status !== 'cancelada' && (
             <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => updateStatus(t, 'concluida')}>
               <CheckCircle2 className="w-3.5 h-3.5" /> Concluir
             </Button>
           )}
-          {canManageTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
+          {canEditTasks && <Button variant="ghost" className="text-xs px-2 py-1" onClick={() => { setEditing(t); setForm(t); }}>
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>}
         </div>
@@ -221,7 +222,7 @@ export function Tarefas() {
         footer={
           <>
             <Button variant="secondary" onClick={() => { setEditing(null); setCreating(false); setForm({}); }}>Cancelar</Button>
-            {canManageTasks && <Button onClick={handleSave}>Salvar</Button>}
+            {canEditTasks && <Button onClick={handleSave}>Salvar alterações</Button>}
           </>
         }
       >
