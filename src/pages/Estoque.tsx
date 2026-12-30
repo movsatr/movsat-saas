@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Package, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, RotateCcw } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, AlertTriangle, ArrowDownToLine } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
