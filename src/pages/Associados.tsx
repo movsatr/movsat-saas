@@ -345,6 +345,7 @@ export function Associados() {
   const openCreate = () => {
     setForm({
       plano: 'Basico',
+      status: 'ativo',
       status_pagamento: 'em_dia',
       status_equipamento: 'sem_equipamento',
       valor_mensalidade: 0,
@@ -428,6 +429,28 @@ export function Associados() {
     loadData();
   };
 
+  const handleToggleStatus = async (row: AssociadoWithRelations) => {
+    if (!canEdit) {
+      toast.error('Seu perfil não pode alterar o status do associado');
+      return;
+    }
+    const nextStatus = row.status === 'ativo' ? 'inativo' : 'ativo';
+    const { error } = await supabase
+      .from('associados')
+      .update({ status: nextStatus })
+      .eq('id', row.id);
+    if (error) {
+      toast.error(friendlyError(error, 'associados'));
+      return;
+    }
+    setData((current) => current.map((item) =>
+      item.id === row.id ? { ...item, status: nextStatus } : item
+    ));
+    toast.success(nextStatus === 'ativo'
+      ? 'Associado reativado. Novas operações e cobranças recorrentes liberadas.'
+      : 'Associado inativado. Novas operações e cobranças recorrentes bloqueadas.');
+  };
+
   const handleDelete = async () => {
     if (!canDelete) {
       toast.error('Seu perfil não pode excluir associados');
@@ -492,11 +515,12 @@ export function Associados() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-[920px] w-full table-fixed text-sm">
+          <table className="min-w-[980px] w-full table-fixed text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                 <th className="text-left px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-8"></th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[240px]">Nome</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[220px]">Nome</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[110px]">Situação</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[150px]">Telefone</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[120px]">Plano</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-[190px]">Vínculos operacionais</th>
@@ -507,7 +531,7 @@ export function Associados() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     {search ? 'Nenhum resultado para a busca.' : 'Nenhum associado cadastrado.'}
                   </td>
                 </tr>
@@ -526,6 +550,17 @@ export function Associados() {
                           {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-900 dark:text-white break-words">{row.nome}</td>
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={() => void handleToggleStatus(row)}
+                            title={canEdit ? (row.status === 'ativo' ? 'Inativar associado' : 'Reativar associado') : 'Sem permissão para alterar situação'}
+                            className="disabled:cursor-default"
+                          >
+                            <Badge color={row.status === 'ativo' ? 'green' : 'slate'}>{row.status === 'ativo' ? 'Ativo' : 'Inativo'}</Badge>
+                          </button>
+                        </td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{row.telefone || '-'}</td>
                         <td className="px-4 py-3">{row.plano}</td>
                         <td className="px-4 py-3">
@@ -545,7 +580,7 @@ export function Associados() {
                       {isExpanded && (
                         <tr className="bg-slate-50/75 dark:bg-slate-800/20">
                           <td></td>
-                          <td colSpan={6} className="px-4 py-4">
+                          <td colSpan={7} className="px-4 py-4">
                             <div className="mb-4 grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-3">
                               <div><span className="text-xs text-slate-500">CPF/CNPJ</span><p className="font-medium">{row.cpf_cnpj || 'Não informado'}</p></div>
                               <div><span className="text-xs text-slate-500">Cidade</span><p className="font-medium">{[row.cidade, row.estado].filter(Boolean).join('/') || 'Não informada'}</p></div>
