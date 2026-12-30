@@ -68,3 +68,14 @@ test('Softruck import chooses the newest active user association', async () => {
   assert.match(page, /!softruckLoaded \|\| !softruckVehicles\.length/);
   assert.match(page, /cachedVehicles\.length !== cachedCount/);
 });
+
+const importMigration = await readFile(
+  new URL('../supabase/migrations/20261230180000_atomic_softruck_fleet_import.sql', import.meta.url),
+  'utf8',
+);
+
+test('Softruck import never assigns a tracker plate without a local vehicle', () => {
+  assert.match(importMigration, /v_imei, coalesce\(v_tracker_model, 'Não informado'\), v_associado_id,\s+NULL,/);
+  assert.match(importMigration, /IF v_tracker_id IS NOT NULL AND v_vehicle_id IS NOT NULL THEN[\s\S]*?SET veiculo_placa = nullif\(v_plate_key, ''\)/);
+  assert.match(importMigration, /IF v_plate_key <> '' AND v_vehicle_id IS NOT NULL THEN[\s\S]*?rastreador_id = coalesce\(v_tracker_id, rastreador_id\)/);
+});
