@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { businessDate, businessMonth } from '@/lib/dates';
 import type { Associado, Rastreador, RastreadorWithVeiculo, OrdemServico, FinanceiroRecord, EstoqueItem, Task, EventLog } from '@/types';
 
 export interface SupervisorData {
@@ -14,18 +15,6 @@ export interface SupervisorData {
   highPriorityAlerts: EventLog[];
   tasksToday: Task[];
   revenueAtRisk: number;
-}
-
-function localDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function localMonth(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function daysSince(date: string): number {
@@ -78,7 +67,7 @@ export async function loadSupervisorData(): Promise<SupervisorData> {
   const lowStock = ((stockRes.data || []) as EstoqueItem[]).filter((e) => e.quantidade <= e.quantidade_minima);
 
   const allOSForInst = (osRes.data || []) as unknown as (OrdemServico & { associado: { nome: string } })[];
-  const today = localDate();
+  const today = businessDate();
   const installationsToday = allOSForInst.filter((o) => o.tipo === 'instalacao' && o.data_abertura === today);
 
   const allFin = (finRes.data || []) as unknown as (FinanceiroRecord & { associado: { nome: string } })[];
@@ -171,7 +160,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .filter((c) => c.status_pagamento !== 'inadimplente')
     .reduce((sum, c) => sum + Number(c.valor_mensalidade), 0);
 
-  const today = localDate();
+  const today = businessDate();
   const overdueInvoices = finance.filter((f) =>
     f.status === 'atrasado' || (f.status === 'pendente' && !!f.data_vencimento && f.data_vencimento < today)
   );
@@ -208,7 +197,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   for (let i = 5; i >= 0; i--) {
     const d = new Date();
     d.setMonth(d.getMonth() - i);
-    months.push(localMonth(d));
+    months.push(businessMonth(d));
   }
 
   const revenueEvolution = months.map((m) => {
