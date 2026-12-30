@@ -669,13 +669,44 @@ Deno.serve(async (req) => {
         auditError,
       );
 
-      // Não desfazemos o usuário.
-      // A criação principal já foi concluída.
-    } else {
-      console.log(
-        "Auditoria registrada com sucesso.",
+      // A criação de acesso administrativo precisa deixar trilha de auditoria.
+      // Se o registro falhar, desfazemos o perfil e o usuário Auth recém-criados.
+      const { error: profileRollbackError } = await supabaseAdmin
+        .from("profiles")
+        .delete()
+        .eq("id", userId);
+
+      if (profileRollbackError) {
+        console.error(
+          "ERRO AO REVERTER PERFIL APÓS FALHA DE AUDITORIA:",
+          profileRollbackError,
+        );
+      }
+
+      const { error: authRollbackError } =
+        await supabaseAdmin.auth.admin.deleteUser(userId);
+
+      if (authRollbackError) {
+        console.error(
+          "ERRO AO REVERTER USUÁRIO AUTH APÓS FALHA DE AUDITORIA:",
+          authRollbackError,
+        );
+      }
+
+      return jsonResponse(
+        {
+          error:
+            "Não foi possível registrar a auditoria. A criação do usuário foi revertida; se houver falha de reversão, o administrador deverá conferir o cadastro.",
+          details: auditError.message,
+          rollbackPending: Boolean(profileRollbackError || authRollbackError),
+        },
+        500,
       );
     }
+
+    console.log(
+      "Auditoria registrada com sucesso.",
+    );
 
     // =========================================================
     // 15. SUCESSO
