@@ -143,7 +143,7 @@ export interface DiretoriaChartData {
   revenueByCity: { city: string; revenue: number }[];
   revenueByState: { state: string; revenue: number }[];
   topCustomers: { nome: string; revenue: number }[];
-  cashFlowction: { month: string; tado: number; realizado: number }[];
+  cashFlow: { month: string; previsto: number; realizado: number }[];
 }
 
 export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData; records: { customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } }> {
@@ -281,13 +281,13 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .slice(0, 20);
 
   // Cash flow ction
-  const cashFlowction = months.map((m) => {
+  const cashFlow = months.map((m) => {
     const monthFin = finance.filter((f) => (f.data_vencimento || f.created_at).slice(0, 7) === m);
     const realizado = monthFin.filter((f) => f.status === 'pago').reduce((s, f) => s + Number(f.valor), 0);
-    const tado = monthFin.reduce((s, f) => s + Number(f.valor), 0);
+    const previsto = monthFin.reduce((s, f) => s + Number(f.valor), 0);
     return {
       month: new Date(m + '-01').toLocaleDateString('pt-BR', { month: 'short' }),
-      tado,
+      previsto,
       realizado,
     };
   });
@@ -327,7 +327,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   // Revenue by state
   const stateMap: Record<string, number> = {};
   customers.forEach((c) => {
-    const state = c.estado || 'Não informado';
+    const state = c.esprevisto || 'Não informado';
     const rev = finance
       .filter((f) => f.associado_id === c.id && f.status === 'pago')
       .reduce((s, f) => s + Number(f.valor), 0);
@@ -347,7 +347,7 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     },
     charts: {
       revenueEvolution, churnEvolution, customerGrowth,
-      revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlowction,
+      revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlow,
     },
     records: { customers, trackers, finance },
   };
