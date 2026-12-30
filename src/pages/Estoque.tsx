@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Package, AlertTriangle } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
@@ -38,6 +38,11 @@ export function Estoque() {
   const [deleteTarget, setDeleteTarget] = useState<EstoqueItem | null>(null);
   const [form, setForm] = useState<Partial<EstoqueItem>>({});
   const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'empty'>('all');
+  const [movementTarget, setMovementTarget] = useState<EstoqueItem | null>(null);
+  const [movementType, setMovementType] = useState<'entrada' | 'consumo' | 'retorno'>('entrada');
+  const [movementQuantity, setMovementQuantity] = useState(1);
+  const [movementNotes, setMovementNotes] = useState('');
+  const [movementSaving, setMovementSaving] = useState(false);
   const canChangeForm = creating ? canCreate : canEdit;
 
   const loadData = async () => {
@@ -74,7 +79,9 @@ export function Estoque() {
     delete payload.created_at;
     delete payload.updated_at;
     Object.keys(payload).forEach((k) => { if (payload[k] === '') payload[k] = null; });
-    if (payload.quantidade != null) payload.quantidade = Number(payload.quantidade);
+    // O saldo nunca é editado diretamente. Toda alteração passa pela RPC de movimentação.
+    if (editing) delete payload.quantidade;
+    else payload.quantidade = 0;
     if (payload.quantidade_minima != null) payload.quantidade_minima = Number(payload.quantidade_minima);
     if (payload.preco_unitario != null) payload.preco_unitario = Number(payload.preco_unitario);
 
@@ -86,6 +93,33 @@ export function Estoque() {
     toast.success(editing ? 'Item atualizado com sucesso' : 'Item criado com sucesso');
     closeDrawer();
     loadData();
+  };
+
+  const handleMovement = async () => {
+    if (!movementTarget || !canEdit) return;
+    if (!Number.isInteger(movementQuantity) || movementQuantity <= 0) {
+      toast.error('Informe uma quantidade inteira maior que zero.');
+      return;
+    }
+    setMovementSaving(true);
+    const { error } = await supabase.rpc('registrar_movimentacao_estoque', {
+      p_estoque_id: movementTarget.id,
+      p_tipo: movementType,
+      p_quantidade: movementQuantity,
+      p_chave_idempotencia: crypto.randomUUID(),
+      p_ordem_servico_id: null,
+      p_observacoes: movementNotes.trim() || null,
+    });
+    setMovementSaving(false);
+    if (error) {
+      toast.error(friendlyError(error, 'estoque'));
+      return;
+    }
+    toast.success('Movimentação registrada e saldo atualizado.');
+    setMovementTarget(null);
+    setMovementQuantity(1);
+    setMovementNotes('');
+    await loadData();
   };
 
   const handleDelete = async () => {
@@ -125,7 +159,8 @@ export function Estoque() {
     {
       key: 'actions', header: '', render: (row) => (
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          {canEdit && <button onClick={() => openEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Editar"><Pencil className="w-4 h-4 text-slate-500" /></button>}
+          {canEdit && <button onClick={() => { setMovementTarget(row); setMovementType('entrada'); setMovementQuantity(1); setMovementNotes(''); }} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Movimentar saldo"><ArrowDownToLine className="w-4 h-4 text-emerald-600" /></button>}
+          {canEdit && <button onClick={() => openEdit(row)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Editar dados do item"><Pencil className="w-4 h-4 text-slate-500" /></button>}
           {canDelete && <button onClick={() => setDeleteTarget(row)} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" title="Excluir"><Trash2 className="w-4 h-4 text-red-500" /></button>}
         </div>
       ),
@@ -190,8 +225,9 @@ export function Estoque() {
           </div>
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <label className="label">Quantidade</label>
-              <input className="input" type="number" disabled={!canEdit} value={form.quantidade ?? 0} onChange={(e) => setForm({ ...form, quantidade: e.target.value === '' ? 0 : Number(e.target.value) })} />
+              <label className="label">Saldo atual</label>
+              <input className="input" type="number" disabled value={editing?.quantidade ?? 0} />
+              <p className="text-xs text-slate-500 mt-1">O saldo só muda por movimentação registrada.</p>
             </div>
             <div>
               <label className="label">Qtd. Mínima</label>
@@ -205,6 +241,41 @@ export function Estoque() {
           <div>
             <label className="label">Observações</label>
             <textarea className="input" rows={3} disabled={!canEdit} value={form.observacoes ?? ''} onChange={(e) => setForm({ ...form, observacoes: e.target.value || null })} placeholder="Notas sobre o item" />
+          </div>
+        </div>
+      </CaseView>
+
+      <CaseView
+        open={!!movementTarget}
+        title="Movimentação de estoque"
+        onClose={() => setMovementTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setMovementTarget(null)}>Cancelar</Button>
+            <Button variant="primary" disabled={movementSaving} onClick={handleMovement}>{movementSaving ? 'Registrando...' : 'Confirmar movimentação'}</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="label">Item</label>
+            <input className="input" disabled value={movementTarget?.nome ?? ''} />
+          </div>
+          <div>
+            <label className="label">Tipo de movimentação</label>
+            <select className="input" value={movementType} onChange={(e) => setMovementType(e.target.value as typeof movementType)}>
+              <option value="entrada">Entrada — compra/recebimento</option>
+              <option value="consumo">Consumo — saída/instalação</option>
+              <option value="retorno">Retorno — equipamento devolvido</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Quantidade</label>
+            <input className="input" type="number" min="1" step="1" value={movementQuantity} onChange={(e) => setMovementQuantity(Number(e.target.value))} />
+          </div>
+          <div>
+            <label className="label">Observações</label>
+            <textarea className="input" rows={3} value={movementNotes} onChange={(e) => setMovementNotes(e.target.value)} placeholder="Motivo, fornecedor ou referência da movimentação" />
           </div>
         </div>
       </CaseView>
