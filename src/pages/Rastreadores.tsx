@@ -31,8 +31,8 @@ export function Rastreadores() {
 
   const loadData = async () => {
     const [rastRes, assocRes, veicRes] = await Promise.all([
-      supabase.from('rastreadores').select('*, associado:associados(nome), veiculo:veiculos(id,placa,modelo,ano)').order('imei'),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('rastreadores').select('*, associado:clientes(nome), veiculo:veiculos(id,placa,modelo,ano)').order('imei'),
+      supabase.from('clientes').select('id, nome').order('nome'),
       supabase.from('veiculos').select('id, placa, modelo, ano, rastreador_id').order('placa'),
     ]);
     setData((rastRes.data || []).map((r: Record<string, unknown>) => {
