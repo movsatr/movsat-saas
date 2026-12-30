@@ -39,7 +39,7 @@ export function OrdensServico() {
   const loadData = async () => {
     const [osRes, assocRes, rastRes, veicRes, prestRes] = await Promise.all([
       supabase.from('ordens_servico').select('*, associado:associados(nome), rastreador:rastreadores(imei), veiculo:veiculos(placa,modelo), prestador:prestadores(nome)').order('data_abertura', { ascending: false }),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('associados').select('id, nome, status').order('nome'),
       supabase.from('rastreadores').select('id, imei, associado_id, status').order('imei'),
       supabase.from('veiculos').select('id, placa, modelo, ano, associado_id, rastreador_id').order('placa'),
       supabase.from('prestadores').select('id, nome, especialidade, status').order('nome'),
@@ -95,6 +95,10 @@ export function OrdensServico() {
     }
     if (!form.numero?.trim()) { toast.error('Número da OS é obrigatório'); return; }
     if (!form.associado_id) { toast.error('Selecione um associado'); return; }
+    if (creating && associados.find((item) => item.id === form.associado_id)?.status !== 'ativo') {
+      toast.error('Associado inativo não pode receber novas ordens de serviço. Reative o cadastro antes de abrir uma OS.');
+      return;
+    }
     if ((form.tipo === 'instalacao' || form.tipo === 'remocao') && !form.rastreador_id) { toast.error('Selecione um rastreador para esta operação'); return; }
     if (form.tipo === 'instalacao' && !form.veiculo_id) { toast.error('Selecione um veículo para a instalação'); return; }
     const payload: Record<string, unknown> = { ...form };
@@ -235,7 +239,7 @@ export function OrdensServico() {
             <label className="label">Associado *</label>
             <select className="input" disabled={!(canEdit || creating)} value={form.associado_id ?? ''} onChange={(e) => setForm({ ...form, associado_id: e.target.value, rastreador_id: null, veiculo_id: null })}>
               <option value="">Selecione...</option>
-              {associados.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+              {associados.filter((a) => a.status === 'ativo' || a.id === form.associado_id).map((a) => <option key={a.id} value={a.id}>{a.nome}{a.status === 'inativo' ? ' (inativo — OS existente)' : ''}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
