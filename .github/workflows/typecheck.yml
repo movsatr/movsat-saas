@@ -1,9 +1,15 @@
 name: Typecheck
 
 on:
+  push:
+    branches:
+      - main
+      - feat/issue-37-transactional-os-tracker
+      - fix/movsat-os-cleanup-20261230
   pull_request:
     branches:
       - main
+      - feat/issue-37-transactional-os-tracker
   workflow_dispatch:
 
 permissions:

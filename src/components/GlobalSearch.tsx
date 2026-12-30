@@ -66,7 +66,7 @@ export function GlobalSearch() {
         return;
       }
       const [a, r, o, e, f, b] = await Promise.all([
-        supabase.from('associados').select('id, nome, plano').ilike('nome', `%${safe}%`).limit(5),
+        supabase.from('clientes').select('id, nome, plano').ilike('nome', `%${safe}%`).limit(5),
         supabase.from('rastreadores').select('id, imei, veiculo:veiculos(placa)').or(`imei.ilike.%${safe}%,veiculo_placa.ilike.%${safe}%`).limit(5),
         supabase.from('ordens_servico').select('id, numero, tipo').or(`numero.ilike.%${safe}%,descricao.ilike.%${safe}%`).limit(5),
         supabase.from('estoque').select('id, nome, categoria').ilike('nome', `%${safe}%`).limit(5),

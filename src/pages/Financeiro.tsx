@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, Trash2, DollarSign, Banknote, Wallet, AlertTriangle, Filter, CalendarDays } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { businessDate } from '@/lib/dates';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
@@ -12,18 +13,10 @@ import type { FinanceiroRecord, Associado } from '@/types';
 
 type FinanceiroWithAssoc = FinanceiroRecord & { associado?: { nome: string } | null; nome_associado?: string };
 
-const localDate = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
 const formatCompetencia = (value?: string | null) => value ? `${value.slice(5, 7)}/${value.slice(0, 4)}` : '-';
 
 const effectiveStatus = (row: FinanceiroWithAssoc): FinanceiroRecord['status'] => {
-  if (row.status === 'pendente' && row.data_vencimento && row.data_vencimento < localDate()) return 'atrasado';
+  if (row.status === 'pendente' && row.data_vencimento && row.data_vencimento < businessDate()) return 'atrasado';
   return row.status;
 };
 
@@ -65,6 +58,7 @@ function FinanceiroContent() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [periodFilter, setPeriodFilter] = useState('');
+  const [excludeCancelled, setExcludeCancelled] = useState(false);
   const [editing, setEditing] = useState<FinanceiroWithAssoc | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FinanceiroWithAssoc | null>(null);
@@ -75,8 +69,8 @@ function FinanceiroContent() {
     if (billingRes.error) toast.error(friendlyError(billingRes.error, 'financeiro'));
 
     const [finRes, assocRes] = await Promise.all([
-      supabase.from('financeiro').select('*, associado:associados(nome)').order('data_vencimento', { ascending: false }),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('financeiro').select('*, associado:clientes(nome)').order('data_vencimento', { ascending: false }),
+      supabase.from('clientes').select('id, nome, status').order('nome'),
     ]);
     if (finRes.error) toast.error(friendlyError(finRes.error, 'financeiro'));
     if (assocRes.error) toast.error(friendlyError(assocRes.error, 'associados'));
@@ -92,7 +86,7 @@ function FinanceiroContent() {
       tipo: 'mensalidade',
       status: 'pendente',
       valor: 0,
-      data_vencimento: localDate(),
+      data_vencimento: businessDate(),
     });
     setCreating(true);
     setEditing(null);
@@ -114,7 +108,11 @@ function FinanceiroContent() {
   };
 
   const handleSave = async () => {
-    if (!form.associado_id) { toast.error('Selecione um cliente/associado'); return; }
+    if (!form.associado_id) { toast.error('Selecione um cliente'); return; }
+    if (creating && associados.find((item) => item.id === form.associado_id)?.status !== 'ativo') {
+      toast.error('Cliente inativo não pode receber novos lançamentos financeiros. Reative o cadastro antes de gerar uma cobrança.');
+      return;
+    }
     if (form.tipo === 'mensalidade' && !form.data_vencimento) { toast.error('Informe o vencimento da mensalidade'); return; }
     if (!form.descricao?.trim()) { toast.error('Descrição é obrigatória'); return; }
     if (form.valor == null || Number(form.valor) <= 0 || !Number.isFinite(Number(form.valor))) { toast.error('Informe um valor válido maior que zero'); return; }
@@ -133,7 +131,7 @@ function FinanceiroContent() {
       : null;
 
     if (payload.status === 'pago' && !payload.data_pagamento) {
-      payload.data_pagamento = localDate();
+      payload.data_pagamento = businessDate();
     }
     if (payload.status !== 'pago') {
       payload.data_pagamento = null;
@@ -165,11 +163,12 @@ function FinanceiroContent() {
   const filteredData = data.filter((d) => {
     const statusMatches = statusFilter === 'all' || effectiveStatus(d) === statusFilter;
     const periodMatches = !periodFilter || (d.data_vencimento || '').startsWith(periodFilter);
-    return statusMatches && periodMatches;
+    const cancelledMatches = !excludeCancelled || effectiveStatus(d) !== 'cancelado';
+    return statusMatches && periodMatches && cancelledMatches;
   });
 
   const columns: Column<FinanceiroWithAssoc>[] = [
-    { key: 'associado', header: 'Associado', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => <span className="font-medium text-slate-900 dark:text-white">{r.associado?.nome || r.nome_associado || 'Sem vínculo (registro legado)'}</span> },
+    { key: 'associado', header: 'Cliente', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => <span className="font-medium text-slate-900 dark:text-white">{r.associado?.nome || r.nome_associado || 'Sem vínculo (registro legado)'}</span> },
     { key: 'tipo', header: 'Tipo', sortable: true, render: (r) => <span className="text-xs">{tipoLabels[r.tipo]}</span> },
     { key: 'competencia', header: 'Competência', sortable: true, sortValue: (r) => r.competencia || '', render: (r) => formatCompetencia(r.competencia) },
     { key: 'descricao', header: 'Descrição', render: (r) => r.descricao },
@@ -207,10 +206,10 @@ function FinanceiroContent() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" />
-        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" />
-        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" />
-        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" />
+        <MetricCard label="Recebido (histórico)" value={formatCurrency(totalRecebido)} icon={Banknote} accent="green" onClick={() => { setStatusFilter('pago'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Pendente" value={formatCurrency(totalPendente)} icon={Wallet} accent="yellow" onClick={() => { setStatusFilter('pendente'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Atrasado" value={formatCurrency(totalAtrasado)} icon={AlertTriangle} accent="red" onClick={() => { setStatusFilter('atrasado'); setPeriodFilter(''); setExcludeCancelled(false); }} />
+        <MetricCard label="Total Geral" value={formatCurrency(totalRecebido + totalPendente + totalAtrasado)} icon={DollarSign} accent="blue" onClick={() => { setStatusFilter('all'); setPeriodFilter(''); setExcludeCancelled(true); }} />
       </div>
 
       <div className="flex items-center gap-3 flex-wrap mb-4">
@@ -219,7 +218,7 @@ function FinanceiroContent() {
           {statusOptions.map((opt) => (
             <button
               key={opt.value}
-              onClick={() => setStatusFilter(opt.value)}
+              onClick={() => { setStatusFilter(opt.value); setExcludeCancelled(false); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 statusFilter === opt.value
                   ? 'bg-blue-600 text-white'
@@ -258,10 +257,10 @@ function FinanceiroContent() {
       >
         <div className="space-y-4">
           <div>
-            <label className="label">Cliente / associado</label>
+            <label className="label">Cliente</label>
             <select className="input" required disabled={!canEdit} value={form.associado_id ?? ''} onChange={(e) => setForm({ ...form, associado_id: e.target.value || null })}>
-              <option value="" disabled>Selecione um cliente/associado</option>
-              {associados.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+              <option value="" disabled>Selecione um cliente</option>
+              {associados.filter((a) => a.status === 'ativo' || a.id === form.associado_id).map((a) => <option key={a.id} value={a.id}>{a.nome}{a.status === 'inativo' ? ' (inativo — registro existente)' : ''}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">

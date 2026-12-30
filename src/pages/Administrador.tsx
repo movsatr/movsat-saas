@@ -8,12 +8,14 @@ import {
   Search,
   UserCheck,
   UserX,
+  Trash2,
   RefreshCw,
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Role } from '@/types';
+import { canManageUsers } from '@/lib/permissions';
 
 type AdminUser = {
   id: string;
@@ -67,6 +69,7 @@ export function Administrador() {
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -109,7 +112,9 @@ export function Administrador() {
       .order('created_at', { ascending: false })
       .limit(20);
 
-    if (!queryError) {
+    if (queryError) {
+      setError((current) => current ?? `Não foi possível carregar a auditoria: ${queryError.message}`);
+    } else {
       setActivities((data || []) as Activity[]);
     }
 
@@ -123,6 +128,13 @@ export function Administrador() {
 
   const changeRole = async (user: AdminUser, role: Role) => {
     if (role === user.role) return;
+
+    // Evita auto-rebaixamento pela interface. A proteção definitiva deve
+    // permanecer na RPC set_user_role, independentemente do cliente.
+    if (user.id === profile?.id) {
+      setError('Por segurança, não é permitido alterar o próprio perfil administrador.');
+      return;
+    }
 
     setSaving(user.id);
     setError(null);
@@ -156,18 +168,46 @@ export function Administrador() {
       )
     );
 
-    await supabase.from('atividades').insert({
-      tipo: 'usuario_perfil_alterado',
-      descricao: `Perfil de ${user.name} alterado de ${roleLabels[user.role]} para ${roleLabels[role]}.`,
-      modulo: 'administrador',
-      usuario_id: profile?.id ?? null,
-      usuario_name: profile?.name ?? null,
-    });
-
-    setSuccess(`Perfil de ${user.name} atualizado.`);
+    // A RPC set_user_role registra a auditoria na mesma transação da alteração.
+    // Não gravar diretamente em atividades: INSERT do cliente foi revogado por segurança.
+    setSuccess(`Perfil de ${user.name} atualizado e auditado.`);
     setSaving(null);
 
     loadAudit();
+  };
+
+  // Exclusão de contas é restrita ao administrador e executada no backend.
+  // A Edge Function bloqueia autoexclusão e remoção do último administrador.
+  const deleteUser = async (user: AdminUser) => {
+    if (user.id === profile?.id) {
+      setError('Não é permitido excluir o próprio acesso.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Excluir o acesso de ${user.name} ( ${user.email} )? Essa ação remove o login e o perfil de acesso, mas não deve apagar registros operacionais da empresa.`
+    );
+    if (!confirmed) return;
+
+    setDeleting(user.id);
+    setError(null);
+    setSuccess(null);
+
+    const { data, error: functionError } = await supabase.functions.invoke('delete-user', {
+      body: { userId: user.id },
+    });
+
+    if (functionError || data?.error) {
+      setError(data?.error || functionError?.message || 'Não foi possível excluir o usuário.');
+      setDeleting(null);
+      await loadAudit();
+      return;
+    }
+
+    setSuccess(data?.auditWarning || `Acesso de ${user.name} excluído com sucesso.`);
+    await loadUsers();
+    await loadAudit();
+    setDeleting(null);
   };
 
   const createUser = async (event: React.FormEvent) => {
@@ -187,8 +227,8 @@ export function Administrador() {
       return;
     }
 
-    if (newUser.password.length < 6) {
-      setError('A senha inicial deve ter pelo menos 6 caracteres.');
+    if (newUser.password.length < 8) {
+      setError('A senha inicial deve ter pelo menos 8 caracteres.');
       setCreating(false);
       return;
     }
@@ -242,7 +282,10 @@ export function Administrador() {
     );
   });
 
-  if (profile?.role !== 'administrador') {
+  // Regra central: criar usuário, alterar perfil e excluir usuário/perfil
+  // são ações exclusivas do administrador. Nunca liberar por controle visual isolado;
+  // as Edge Functions e políticas/RPCs do Supabase também devem validar o papel.
+  if (!canManageUsers(profile?.role)) {
     return (
       <div className="p-6">
         <div className="rounded-xl border border-red-200 bg-red-50 p-6 dark:border-red-900/50 dark:bg-red-950/20">
@@ -274,7 +317,7 @@ export function Administrador() {
           </div>
 
           <p className="mt-1 text-sm text-slate-500">
-            Gestão de usuários, perfis, permissões e auditoria.
+            Somente administradores podem criar, alterar ou excluir usuários e perfis de acesso.
           </p>
         </div>
 
@@ -338,7 +381,7 @@ export function Administrador() {
             </h2>
 
             <p className="text-sm text-slate-500">
-              Altere o nível de acesso de cada usuário.
+              O administrador é o único responsável por criar, alterar e excluir usuários cadastrados.
             </p>
           </div>
 
@@ -392,6 +435,11 @@ export function Administrador() {
 
                       <span className="font-medium text-slate-900 dark:text-white">
                         {user.name}
+                        {user.id === profile?.id && (
+                          <span className="ml-2 text-xs font-normal text-slate-400">
+                            (você)
+                          </span>
+                        )}
                       </span>
                     </div>
                   </td>
@@ -403,7 +451,12 @@ export function Administrador() {
                   <td className="px-5 py-4">
                     <select
                       value={user.role}
-                      disabled={saving === user.id}
+                      disabled={saving === user.id || user.id === profile?.id}
+                      title={
+                        user.id === profile?.id
+                          ? 'O próprio administrador não pode alterar seu perfil.'
+                          : 'Alterar perfil de acesso'
+                      }
                       onChange={(event) =>
                         changeRole(user, event.target.value as Role)
                       }
@@ -426,10 +479,27 @@ export function Administrador() {
                       <span className="text-xs text-slate-400">
                         Salvando...
                       </span>
-                    ) : user.role === 'administrador' ? (
-                      <UserCheck className="h-5 w-5 text-emerald-600" />
                     ) : (
-                      <UserX className="h-5 w-5 text-slate-400" />
+                      <div className="flex items-center gap-3">
+                        {user.role === 'administrador' ? (
+                          <UserCheck className="h-5 w-5 text-emerald-600" />
+                        ) : (
+                          <UserX className="h-5 w-5 text-slate-400" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteUser(user)}
+                          disabled={deleting !== null || user.id === profile?.id}
+                          title={user.id === profile?.id ? 'Não é permitido excluir o próprio acesso.' : 'Excluir acesso deste usuário'}
+                          className="rounded-md p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-950/30"
+                        >
+                          {deleting === user.id ? (
+                            <RefreshCw className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -614,7 +684,7 @@ export function Administrador() {
                       password: event.target.value,
                     }))
                   }
-                  placeholder="Mínimo de 6 caracteres"
+                  placeholder="Mínimo de 8 caracteres"
                   className="w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-red-500 dark:border-slate-700"
                   disabled={creating}
                 />

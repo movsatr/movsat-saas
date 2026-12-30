@@ -102,12 +102,13 @@ export function SeverityBadge({ severity }: { severity: string }) {
 }
 
 export function MetricCard({
-  label, value, sublabel, trend, icon: Icon, trendValue, accent = 'blue',
+  label, value, sublabel, trend, icon: Icon, trendValue, accent = 'blue', onClick,
 }: {
   label: string;
   value: string | number;
   sublabel?: string;
   trend?: 'up' | 'down' | 'flat';
+  onClick?: () => void;
   icon?: typeof Info;
   trendValue?: string;
   accent?: 'blue' | 'green' | 'red' | 'yellow' | 'orange' | 'slate';
@@ -125,7 +126,14 @@ export function MetricCard({
   const trendColor = trend === 'up' ? 'text-emerald-600' : trend === 'down' ? 'text-red-600' : 'text-slate-400';
 
   return (
-    <div className="card p-5 animate-fadeIn">
+    <div
+      className={`card p-5 animate-fadeIn ${onClick ? 'cursor-pointer text-left transition-colors hover:border-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500' : ''}`}
+      onClick={onClick}
+      onKeyDown={onClick ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(); } } : undefined}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `Consultar registros: ${label}` : undefined}
+    >
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{label}</p>

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { businessDate, businessMonth } from '@/lib/dates';
 import type { Associado, Rastreador, RastreadorWithVeiculo, OrdemServico, FinanceiroRecord, EstoqueItem, Task, EventLog } from '@/types';
 
 export interface SupervisorData {
@@ -23,14 +24,19 @@ function daysSince(date: string): number {
 
 export async function loadSupervisorData(): Promise<SupervisorData> {
   const [osRes, trackerRes, custRes, stockRes, finRes, eventsRes, tasksRes] = await Promise.all([
-    supabase.from('ordens_servico').select('*, associado:associados!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
-    supabase.from('rastreadores').select('*, associado:associados!inner(nome), veiculo:veiculos(placa,modelo)').in('status', ['com_problema', 'inativo']),
-    supabase.from('associados').select('*'),
+    supabase.from('ordens_servico').select('*, associado:clientes!inner(nome)').in('status', ['aberta', 'em_andamento']).order('data_abertura', { ascending: true }),
+    supabase.from('rastreadores').select('*, associado:clientes!inner(nome), veiculo:veiculos(placa,modelo)').in('status', ['com_problema', 'inativo']),
+    supabase.from('clientes').select('*'),
     supabase.from('estoque').select('*'),
-    supabase.from('financeiro').select('*, associado:associados!inner(nome)').in('status', ['pendente', 'atrasado']),
+    supabase.from('financeiro').select('*, associado:clientes!inner(nome)').in('status', ['pendente', 'atrasado']),
     supabase.from('events').select('*').order('created_at', { ascending: false }).limit(20),
     supabase.from('tasks').select('*').order('deadline', { ascending: true }),
   ]);
+  const queryError = [osRes, trackerRes, custRes, stockRes, finRes, eventsRes, tasksRes]
+    .find((result) => result.error)?.error;
+  if (queryError) {
+    throw new Error('Falha ao carregar dados do painel de supervisão: ' + queryError.message);
+  }
 
   const allOS = (osRes.data || []) as unknown as (OrdemServico & { associado: { nome: string } })[];
   const overdueOS = allOS
@@ -61,7 +67,7 @@ export async function loadSupervisorData(): Promise<SupervisorData> {
   const lowStock = ((stockRes.data || []) as EstoqueItem[]).filter((e) => e.quantidade <= e.quantidade_minima);
 
   const allOSForInst = (osRes.data || []) as unknown as (OrdemServico & { associado: { nome: string } })[];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate();
   const installationsToday = allOSForInst.filter((o) => o.tipo === 'instalacao' && o.data_abertura === today);
 
   const allFin = (finRes.data || []) as unknown as (FinanceiroRecord & { associado: { nome: string } })[];
@@ -112,8 +118,6 @@ export interface DiretoriaKPIs {
   annualRevenue: number;
   revenueLost: number;
   revenueRecovered: number;
-  cac: number;
-  ltv: number;
   monthlyGrowth: number;
   yearlyGrowth: number;
   customersAtRisk: number;
@@ -128,15 +132,20 @@ export interface DiretoriaChartData {
   revenueByCity: { city: string; revenue: number }[];
   revenueByState: { state: string; revenue: number }[];
   topCustomers: { nome: string; revenue: number }[];
-  cashFlowction: { month: string; tado: number; realizado: number }[];
+  cashFlow: { month: string; previsto: number; realizado: number }[];
 }
 
-export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData }> {
+export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts: DiretoriaChartData; records: { customers: Associado[]; trackers: Rastreador[]; finance: FinanceiroRecord[] } }> {
   const [custRes, trackerRes, finRes] = await Promise.all([
-    supabase.from('associados').select('*'),
+    supabase.from('clientes').select('*'),
     supabase.from('rastreadores').select('*'),
     supabase.from('financeiro').select('*'),
   ]);
+
+  const queryError = custRes.error || trackerRes.error || finRes.error;
+  if (queryError) {
+    throw new Error(`Falha ao consultar os dados do dashboard: ${queryError.message}`);
+  }
 
   const customers = (custRes.data || []) as Associado[];
   const trackers = (trackerRes.data || []) as Rastreador[];
@@ -151,33 +160,44 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .filter((c) => c.status_pagamento !== 'inadimplente')
     .reduce((sum, c) => sum + Number(c.valor_mensalidade), 0);
 
+  const today = businessDate();
+  const overdueInvoices = finance.filter((f) =>
+    f.status === 'atrasado' || (f.status === 'pendente' && !!f.data_vencimento && f.data_vencimento < today)
+  );
+  const pendingInvoices = finance.filter((f) =>
+    f.status === 'pendente' && (!f.data_vencimento || f.data_vencimento >= today)
+  );
   const revenueReceived = finance.filter((f) => f.status === 'pago').reduce((s, f) => s + Number(f.valor), 0);
-  const revenuePending = finance.filter((f) => f.status === 'pendente').reduce((s, f) => s + Number(f.valor), 0);
-  const revenueAtRisk = finance.filter((f) => f.status === 'atrasado').reduce((s, f) => s + Number(f.valor), 0);
+  const revenuePending = pendingInvoices.reduce((s, f) => s + Number(f.valor), 0);
+  const revenueAtRisk = overdueInvoices.reduce((s, f) => s + Number(f.valor), 0);
 
   const churnRate = totalCustomers > 0 ? (customers.filter((c) => c.status_pagamento === 'inadimplente').length / totalCustomers) * 100 : 0;
 
   const paidInvoices = finance.filter((f) => f.status === 'pago');
   const avgTicket = paidInvoices.length > 0 ? revenueReceived / paidInvoices.length : 0;
 
-  const recovered = finance.filter((f) => f.status === 'pago' && f.data_pagamento).length;
-  const totalOverdue = finance.filter((f) => f.status === 'atrasado' || (f.status === 'pago' && f.data_pagamento)).length;
+  const recovered = finance.filter((f) =>
+    f.status === 'pago' && !!f.data_pagamento && !!f.data_vencimento && f.data_pagamento > f.data_vencimento
+  ).length;
+  const totalOverdue = overdueInvoices.length + recovered;
   const recoveryRate = totalOverdue > 0 ? (recovered / totalOverdue) * 100 : 0;
 
-  const lastMonth = new Date();
-  lastMonth.setMonth(lastMonth.getMonth() - 1);
-
-  const lastMonthRevenue = customers
-    .filter((c) => c.created_at < lastMonth.toISOString() && c.status_pagamento !== 'inadimplente')
+  const currentMonthBoundary = new Date();
+  currentMonthBoundary.setDate(1);
+  currentMonthBoundary.setHours(0, 0, 0, 0);
+  const previousCustomerBaseMrr = customers
+    .filter((c) => c.created_at < currentMonthBoundary.toISOString() && c.status_pagamento !== 'inadimplente')
     .reduce((sum, c) => sum + Number(c.valor_mensalidade), 0);
-  const growthVsLastMonth = lastMonthRevenue > 0 ? ((mrr - lastMonthRevenue) / lastMonthRevenue) * 100 : 0;
+  const growthVsLastMonth = previousCustomerBaseMrr > 0
+    ? ((mrr - previousCustomerBaseMrr) / previousCustomerBaseMrr) * 100
+    : 0;
 
   // Revenue evolution (last 6 months)
   const months: string[] = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date();
     d.setMonth(d.getMonth() - i);
-    months.push(d.toISOString().slice(0, 7));
+    months.push(businessMonth(d));
   }
 
   const revenueEvolution = months.map((m) => {
@@ -250,13 +270,13 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
     .slice(0, 20);
 
   // Cash flow ction
-  const cashFlowction = months.map((m) => {
+  const cashFlow = months.map((m) => {
     const monthFin = finance.filter((f) => (f.data_vencimento || f.created_at).slice(0, 7) === m);
     const realizado = monthFin.filter((f) => f.status === 'pago').reduce((s, f) => s + Number(f.valor), 0);
-    const tado = monthFin.reduce((s, f) => s + Number(f.valor), 0);
+    const previsto = monthFin.reduce((s, f) => s + Number(f.valor), 0);
     return {
       month: new Date(m + '-01').toLocaleDateString('pt-BR', { month: 'short' }),
-      tado,
+      previsto,
       realizado,
     };
   });
@@ -271,15 +291,6 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
   const revenueRecovered = finance
     .filter((f) => f.status === 'pago' && f.data_pagamento && f.data_vencimento && f.data_vencimento < f.data_pagamento)
     .reduce((s, f) => s + Number(f.valor), 0);
-
-  const cac = totalCustomers > 0 ? revenueReceived / totalCustomers : 0;
-
-  const avgMensalidade = customers.length > 0
-    ? customers.reduce((s, c) => s + Number(c.valor_mensalidade), 0) / customers.length
-    : 0;
-  const ltv = churnRate > 0
-    ? avgMensalidade * 12 * (1 / churnRate)
-    : avgMensalidade * 12 * 24;
 
   const monthlyGrowth = growthVsLastMonth;
 
@@ -320,12 +331,13 @@ export async function loadDiretoriaData(): Promise<{ kpis: DiretoriaKPIs; charts
       mrr, revenueReceived, revenuePending, revenueAtRisk, churnRate,
       activeCustomers, activeVehicles, avgTicket, growthVsLastMonth, recoveryRate,
       totalCustomers, totalVehicles,
-      annualRevenue, revenueLost, revenueRecovered, cac, ltv,
+      annualRevenue, revenueLost, revenueRecovered,
       monthlyGrowth, yearlyGrowth, customersAtRisk, goals,
     },
     charts: {
       revenueEvolution, churnEvolution, customerGrowth,
-      revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlowction,
+      revenueBySegment, revenueByCity, revenueByState, topCustomers, cashFlow,
     },
+    records: { customers, trackers, finance },
   };
 }

@@ -15,6 +15,7 @@ import {
   formatDateTime, MetricCard,
 } from '@/components/ui';
 import type { AutomationRule, AutomationLog, AutomationQueueItem, ScheduledTask, EventLog } from '@/types';
+import { canManageAutomation } from '@/lib/permissions';
 
 type Tab = 'rules' | 'events' | 'queue' | 'scheduled';
 
@@ -36,8 +37,8 @@ const EVENT_TYPES = [
 export function Automacao() {
   const { profile } = useAuth();
   const role = profile?.role;
-  const canEdit = role === 'supervisor' || role === 'diretoria' || role === 'administrador';
-  const canDelete = role === 'diretoria' || role === 'administrador';
+  const canEdit = canManageAutomation(role);
+  const canDelete = canManageAutomation(role);
 
   const [tab, setTab] = useState<Tab>('rules');
   const [rules, setRules] = useState<AutomationRule[]>([]);

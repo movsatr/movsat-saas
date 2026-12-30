@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { businessDate } from '@/lib/dates';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/lib/toast';
 import { friendlyError } from '@/lib/errors';
@@ -37,8 +38,8 @@ export function OrdensServico() {
 
   const loadData = async () => {
     const [osRes, assocRes, rastRes, veicRes, prestRes] = await Promise.all([
-      supabase.from('ordens_servico').select('*, associado:associados(nome), rastreador:rastreadores(imei), veiculo:veiculos(placa,modelo), prestador:prestadores(nome)').order('data_abertura', { ascending: false }),
-      supabase.from('associados').select('id, nome').order('nome'),
+      supabase.from('ordens_servico').select('*, associado:clientes(nome), rastreador:rastreadores(imei), veiculo:veiculos(placa,modelo), prestador:prestadores(nome)').order('data_abertura', { ascending: false }),
+      supabase.from('clientes').select('id, nome, status').order('nome'),
       supabase.from('rastreadores').select('id, imei, associado_id, status').order('imei'),
       supabase.from('veiculos').select('id, placa, modelo, ano, associado_id, rastreador_id').order('placa'),
       supabase.from('prestadores').select('id, nome, especialidade, status').order('nome'),
@@ -61,7 +62,7 @@ export function OrdensServico() {
       tipo: 'instalacao',
       status: 'aberta',
       prioridade: 'normal',
-      data_abertura: now.toISOString().slice(0, 10),
+      data_abertura: businessDate(),
     });
     setCreating(true);
     setEditing(null);
@@ -82,9 +83,23 @@ export function OrdensServico() {
   };
 
   const handleSave = async () => {
+    if (editing?.status === 'concluida' && (
+      form.status !== editing.status ||
+      form.tipo !== editing.tipo ||
+      form.associado_id !== editing.associado_id ||
+      form.rastreador_id !== editing.rastreador_id ||
+      form.veiculo_id !== editing.veiculo_id
+    )) {
+      toast.error('Uma OS concluída não pode ter seus vínculos ou status alterados. Abra uma nova OS para corrigir a instalação ou remoção.');
+      return;
+    }
     if (!form.numero?.trim()) { toast.error('Número da OS é obrigatório'); return; }
-    if (!form.associado_id) { toast.error('Selecione um associado'); return; }
-    if (form.tipo === 'instalacao' && !form.rastreador_id) { toast.error('Selecione um rastreador para a instalação'); return; }
+    if (!form.associado_id) { toast.error('Selecione um cliente'); return; }
+    if (creating && associados.find((item) => item.id === form.associado_id)?.status !== 'ativo') {
+      toast.error('Cliente inativo não pode receber novas ordens de serviço. Reative o cadastro antes de abrir uma OS.');
+      return;
+    }
+    if ((form.tipo === 'instalacao' || form.tipo === 'remocao') && !form.rastreador_id) { toast.error('Selecione um rastreador para esta operação'); return; }
     if (form.tipo === 'instalacao' && !form.veiculo_id) { toast.error('Selecione um veículo para a instalação'); return; }
     const payload: Record<string, unknown> = { ...form };
     delete payload.id;
@@ -97,7 +112,7 @@ export function OrdensServico() {
       editing?.status !== 'concluida';
 
     if (payload.status === 'concluida' && !payload.data_conclusao) {
-      payload.data_conclusao = new Date().toISOString().slice(0, 10);
+      payload.data_conclusao = businessDate();
     }
 
     if (isConcludingInstallation && form.rastreador_id && form.veiculo_id) {
@@ -117,7 +132,7 @@ export function OrdensServico() {
       const selectedRastreador = rastreadores.find((r) => r.id === form.rastreador_id);
       if (selectedRastreador?.associado_id && selectedRastreador.associado_id !== form.associado_id) {
         const linkedAssoc = associados.find((a) => a.id === selectedRastreador.associado_id);
-        toast.error(`O rastreador pertence ao associado ${linkedAssoc?.nome ?? selectedRastreador.associado_id}. Não é possível concluir a instalação.`);
+        toast.error(`O rastreador está vinculado ao cliente ${linkedAssoc?.nome ?? selectedRastreador.associado_id}. Não é possível concluir a instalação.`);
         return;
       }
     }
@@ -127,20 +142,6 @@ export function OrdensServico() {
       : await supabase.from('ordens_servico').insert(payload);
 
     if (error) { toast.error(friendlyError(error, 'ordens de servico')); return; }
-
-    if (isConcludingInstallation && form.rastreador_id && form.veiculo_id) {
-      const conclusionDate = payload.data_conclusao as string;
-      const [veicUpdate, rastUpdate] = await Promise.all([
-        supabase.from('veiculos').update({ rastreador_id: form.rastreador_id }).eq('id', form.veiculo_id),
-        supabase.from('rastreadores').update({
-          status: 'ativo',
-          data_instalacao: conclusionDate,
-          associado_id: form.associado_id,
-        }).eq('id', form.rastreador_id),
-      ]);
-      if (veicUpdate.error) { toast.error('OS salva, mas erro ao vincular veículo: ' + friendlyError(veicUpdate.error, 'veiculos')); }
-      if (rastUpdate.error) { toast.error('OS salva, mas erro ao atualizar rastreador: ' + friendlyError(rastUpdate.error, 'rastreadores')); }
-    }
 
     toast.success(editing ? 'Ordem de serviço atualizada com sucesso' : 'Ordem de serviço criada com sucesso');
     closeDrawer();
@@ -171,7 +172,7 @@ export function OrdensServico() {
 
   const columns: Column<OSWithRelations>[] = [
     { key: 'numero', header: 'Número', sortable: true, render: (r) => <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white">{r.numero}</span> },
-    { key: 'associado', header: 'Associado', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => r.associado?.nome || <span className="text-slate-400">—</span> },
+    { key: 'associado', header: 'Cliente', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => r.associado?.nome || <span className="text-slate-400">—</span> },
     { key: 'rastreador', header: 'Rastreador', sortable: true, sortValue: (r) => r.rastreador?.imei ?? '', render: (r) => r.rastreador?.imei ? <span className="font-mono text-xs">{r.rastreador.imei}</span> : '-' },
     { key: 'veiculo', header: 'Veículo', sortable: true, sortValue: (r) => r.veiculo?.[0]?.placa ?? '', render: (r) => r.veiculo?.[0] ? <span className="font-mono text-xs uppercase">{r.veiculo[0].placa}</span> : '-' },
     { key: 'prestador', header: 'Prestador', render: (r) => r.prestador?.nome || '-' },
@@ -235,17 +236,17 @@ export function OrdensServico() {
             </div>
           </div>
           <div>
-            <label className="label">Associado *</label>
+            <label className="label">Cliente *</label>
             <select className="input" disabled={!(canEdit || creating)} value={form.associado_id ?? ''} onChange={(e) => setForm({ ...form, associado_id: e.target.value, rastreador_id: null, veiculo_id: null })}>
               <option value="">Selecione...</option>
-              {associados.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+              {associados.filter((a) => a.status === 'ativo' || a.id === form.associado_id).map((a) => <option key={a.id} value={a.id}>{a.nome}{a.status === 'inativo' ? ' (inativo — OS existente)' : ''}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="label">Rastreador {form.tipo === 'instalacao' ? '*' : ''}</label>
               <select className="input" disabled={!(canEdit || creating) || !form.associado_id} value={form.rastreador_id ?? ''} onChange={(e) => setForm({ ...form, rastreador_id: e.target.value || null })}>
-                <option value="">{form.associado_id ? 'Selecione...' : 'Selecione um associado'}</option>
+                <option value="">{form.associado_id ? 'Selecione...' : 'Selecione um cliente'}</option>
                 {filteredRastreadores.map((r) => {
                   const linkedVeic = veiculoOfRastreador(r.id);
                   const labelParts = [r.imei];
@@ -271,10 +272,10 @@ export function OrdensServico() {
             <div>
               <label className="label">Veículo *</label>
               <select className="input" disabled={!(canEdit || creating) || !form.associado_id} value={form.veiculo_id ?? ''} onChange={(e) => setForm({ ...form, veiculo_id: e.target.value || null })}>
-                <option value="">{form.associado_id ? 'Selecione...' : 'Selecione um associado'}</option>
+                <option value="">{form.associado_id ? 'Selecione...' : 'Selecione um cliente'}</option>
                 {filteredVeiculos.map((v) => {
                   const labelParts = [`${v.placa} — ${v.modelo} (${v.ano})`];
-                  if (!v.associado_id) labelParts.push('(sem associado)');
+                  if (!v.associado_id) labelParts.push('(sem cliente)');
                   if (v.rastreador_id) {
                     const linkedRast = rastreadores.find((r) => r.id === v.rastreador_id);
                     labelParts.push(`(rastreador: ${linkedRast?.imei ?? '?'})`);

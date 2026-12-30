@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
   useCallback,
+  useRef,
 } from 'react';
 
 import type { Session } from '@supabase/supabase-js';
@@ -18,263 +19,152 @@ interface AuthState {
   profile: Profile | null;
   loading: boolean;
   passwordRecovery: boolean;
-  signIn: (
-    email: string,
-    password: string
-  ) => Promise<{ error: string | null }>;
-  updatePassword: (
-    password: string
-  ) => Promise<{ error: string | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  updatePassword: (password: string) => Promise<{ error: string | null }>;
   finishPasswordRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+function withTimeout<T>(promise: PromiseLike<T>, message: string, timeoutMs = 8000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeoutId = setTimeout(() => reject(new Error(message)), timeoutMs);
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timeoutId);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timeoutId);
+        reject(error);
+      },
+    );
+  });
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const authRevision = useRef(0);
 
-  const loadProfile = useCallback(async (uid: string) => {
-    console.log('MOVSAT AUTH: buscando profile:', uid);
-
+  const loadProfile = useCallback(async (uid: string): Promise<Profile | null> => {
     try {
-      const query = supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', uid)
-        .maybeSingle();
+      const result = await withTimeout(
+        supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
+        'Timeout ao carregar profile',
+      );
 
-      const timeout = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          reject(new Error('Timeout ao carregar profile'));
-        }, 8000);
-      });
-
-      const { data, error } = await Promise.race([
-        query,
-        timeout,
-      ]);
-
-      if (error) {
-        console.error(
-          'MOVSAT AUTH: erro no profile:',
-          error.message
-        );
+      if (result.error) {
+        console.error('MOVSAT AUTH: erro no profile:', result.error.message);
         return null;
       }
 
-      console.log(
-        'MOVSAT AUTH: profile carregado:',
-        data
-      );
-
-      return data as Profile | null;
+      return result.data as Profile | null;
     } catch (error) {
-      console.error(
-        'MOVSAT AUTH: falha ao carregar profile:',
-        error
-      );
-
+      console.error('MOVSAT AUTH: falha ao carregar profile:', error);
       return null;
     }
   }, []);
 
   const initializeAuth = useCallback(async () => {
-    console.log(
-      'MOVSAT AUTH: iniciando autenticação...'
-    );
+    const revisionAtStart = authRevision.current;
 
     try {
-      const timeout = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          reject(
-            new Error(
-              'Timeout ao obter sessão do Supabase'
-            )
-          );
-        }, 8000);
-      });
-
-      const sessionRequest =
-        supabase.auth.getSession();
-
-      const result = await Promise.race([
-        sessionRequest,
-        timeout,
-      ]);
-
-      const currentSession = result.data.session;
-
-      console.log(
-        'MOVSAT AUTH: sessão encontrada:',
-        currentSession
+      const result = await withTimeout(
+        supabase.auth.getSession(),
+        'Timeout ao obter sessão do Supabase',
       );
 
+      // Um evento de autenticação mais recente já assumiu o controle do estado.
+      if (revisionAtStart !== authRevision.current) return;
+
+      const currentSession = result.data.session;
       setSession(currentSession);
 
       if (currentSession?.user) {
-        const currentProfile = await loadProfile(
-          currentSession.user.id
-        );
-
+        const currentProfile = await loadProfile(currentSession.user.id);
+        if (revisionAtStart !== authRevision.current) return;
         setProfile(currentProfile);
       } else {
         setProfile(null);
       }
     } catch (error) {
-      console.error(
-        'MOVSAT AUTH: erro na inicialização:',
-        error
-      );
-
+      if (revisionAtStart !== authRevision.current) return;
+      console.error('MOVSAT AUTH: erro na inicialização:', error);
       setSession(null);
       setProfile(null);
     } finally {
-      console.log(
-        'MOVSAT AUTH: finalizando loading'
-      );
-
-      setLoading(false);
+      if (revisionAtStart === authRevision.current) setLoading(false);
     }
   }, [loadProfile]);
 
   useEffect(() => {
     let mounted = true;
-
-    initializeAuth();
+    void initializeAuth();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(
-      (event, currentSession) => {
-        console.log(
-          'MOVSAT AUTH EVENT:',
-          event,
-          currentSession?.user?.email
-        );
+    } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      if (!mounted) return;
 
-        if (!mounted) return;
+      const revision = ++authRevision.current;
 
-        if (event === 'PASSWORD_RECOVERY') {
-          console.log(
-            'MOVSAT AUTH: recuperação de senha detectada'
-          );
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
 
-          setPasswordRecovery(true);
-        }
+      setSession(currentSession);
+      if (!currentSession?.user) {
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
 
-        setSession(currentSession);
-
-        if (!currentSession?.user) {
-          setProfile(null);
-          setLoading(false);
-          return;
-        }
-
-        setTimeout(async () => {
-          if (!mounted) return;
-
-          const currentProfile =
-            await loadProfile(
-              currentSession.user.id
-            );
-
-          if (!mounted) return;
-
+      setLoading(true);
+      // Evita executar consultas Supabase diretamente dentro do callback de auth.
+      setTimeout(() => {
+        if (!mounted || revision !== authRevision.current) return;
+        void loadProfile(currentSession.user.id).then((currentProfile) => {
+          if (!mounted || revision !== authRevision.current) return;
           setProfile(currentProfile);
           setLoading(false);
-        }, 0);
-      }
-    );
+        });
+      }, 0);
+    });
 
     return () => {
       mounted = false;
+      authRevision.current += 1;
       subscription.unsubscribe();
     };
   }, [initializeAuth, loadProfile]);
 
-  const signIn = useCallback(
-    async (email: string, password: string) => {
-      console.log(
-        'MOVSAT AUTH: tentando login:',
-        email
-      );
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      console.error('MOVSAT AUTH: erro login:', error.message);
+      return { error: friendlyAuthError(error) };
+    }
+    return { error: null };
+  }, []);
 
-      const { error } =
-        await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-      if (error) {
-        console.error(
-          'MOVSAT AUTH: erro login:',
-          error.message
-        );
-
-        return {
-          error: friendlyAuthError(error),
-        };
-      }
-
-      console.log(
-        'MOVSAT AUTH: login realizado'
-      );
-
-      return {
-        error: null,
-      };
-    },
-    []
-  );
-
-  const updatePassword = useCallback(
-    async (password: string) => {
-      console.log(
-        'MOVSAT AUTH: atualizando senha'
-      );
-
-      const { error } =
-        await supabase.auth.updateUser({
-          password,
-        });
-
-      if (error) {
-        console.error(
-          'MOVSAT AUTH: erro ao atualizar senha:',
-          error.message
-        );
-
-        return {
-          error: friendlyAuthError(error),
-        };
-      }
-
-      console.log(
-        'MOVSAT AUTH: senha atualizada com sucesso'
-      );
-
-      return {
-        error: null,
-      };
-    },
-    []
-  );
+  const updatePassword = useCallback(async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      console.error('MOVSAT AUTH: erro ao atualizar senha:', error.message);
+      return { error: friendlyAuthError(error) };
+    }
+    return { error: null };
+  }, []);
 
   const finishPasswordRecovery = useCallback(() => {
-    console.log(
-      'MOVSAT AUTH: finalizando recuperação de senha'
-    );
-
     setPasswordRecovery(false);
   }, []);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
-
+    authRevision.current += 1;
     setProfile(null);
     setSession(null);
     setPasswordRecovery(false);
@@ -301,21 +191,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-
-  if (!ctx) {
-    throw new Error(
-      'useAuth must be used within AuthProvider'
-    );
-  }
-
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 }
 
-export function hasAccess(
-  role: Role | null,
-  allowed: Role[]
-): boolean {
+export function hasAccess(role: Role | null, allowed: Role[]): boolean {
   if (!role) return false;
-
   return allowed.includes(role);
 }
