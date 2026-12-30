@@ -108,9 +108,9 @@ function FinanceiroContent() {
   };
 
   const handleSave = async () => {
-    if (!form.associado_id) { toast.error('Selecione um cliente/associado'); return; }
+    if (!form.associado_id) { toast.error('Selecione um cliente'); return; }
     if (creating && associados.find((item) => item.id === form.associado_id)?.status !== 'ativo') {
-      toast.error('Associado inativo não pode receber novos lançamentos financeiros. Reative o cadastro antes de gerar uma cobrança.');
+      toast.error('Cliente inativo não pode receber novos lançamentos financeiros. Reative o cadastro antes de gerar uma cobrança.');
       return;
     }
     if (form.tipo === 'mensalidade' && !form.data_vencimento) { toast.error('Informe o vencimento da mensalidade'); return; }
@@ -168,7 +168,7 @@ function FinanceiroContent() {
   });
 
   const columns: Column<FinanceiroWithAssoc>[] = [
-    { key: 'associado', header: 'Associado', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => <span className="font-medium text-slate-900 dark:text-white">{r.associado?.nome || r.nome_associado || 'Sem vínculo (registro legado)'}</span> },
+    { key: 'associado', header: 'Cliente', sortable: true, sortValue: (r) => r.associado?.nome ?? '', render: (r) => <span className="font-medium text-slate-900 dark:text-white">{r.associado?.nome || r.nome_associado || 'Sem vínculo (registro legado)'}</span> },
     { key: 'tipo', header: 'Tipo', sortable: true, render: (r) => <span className="text-xs">{tipoLabels[r.tipo]}</span> },
     { key: 'competencia', header: 'Competência', sortable: true, sortValue: (r) => r.competencia || '', render: (r) => formatCompetencia(r.competencia) },
     { key: 'descricao', header: 'Descrição', render: (r) => r.descricao },
@@ -257,9 +257,9 @@ function FinanceiroContent() {
       >
         <div className="space-y-4">
           <div>
-            <label className="label">Cliente / associado</label>
+            <label className="label">Cliente</label>
             <select className="input" required disabled={!canEdit} value={form.associado_id ?? ''} onChange={(e) => setForm({ ...form, associado_id: e.target.value || null })}>
-              <option value="" disabled>Selecione um cliente/associado</option>
+              <option value="" disabled>Selecione um cliente</option>
               {associados.filter((a) => a.status === 'ativo' || a.id === form.associado_id).map((a) => <option key={a.id} value={a.id}>{a.nome}{a.status === 'inativo' ? ' (inativo — registro existente)' : ''}</option>)}
             </select>
           </div>
