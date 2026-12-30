@@ -4,6 +4,7 @@ import {
   Wallet, Banknote, AlertTriangle, Activity, CalendarClock,
 } from 'lucide-react';
 import { loadDiretoriaData, type DiretoriaKPIs, type DiretoriaChartData } from '@/lib/insights';
+import { businessDate } from '@/lib/dates';
 import type { Associado, Rastreador, FinanceiroRecord } from '@/types';
 import { MetricCard, LoadingSpinner, formatCurrency, StatusBadge } from '@/components/ui';
 import { CaseView } from '@/components/CaseView';
@@ -65,8 +66,7 @@ export function DiretoriaDashboard() {
   const growthTrend = kpis.growthVsLastMonth >= 0 ? 'up' : 'down' as 'up' | 'down';
   const activeCustomers = records.customers.filter((customer) => customer.status_pagamento !== 'inadimplente');
   const paidInvoices = records.finance.filter((item) => item.status === 'pago');
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const today = businessDate();
   const overdueInvoices = records.finance.filter((item) =>
     item.status === 'atrasado' || (item.status === 'pendente' && !!item.data_vencimento && item.data_vencimento < today)
   );
