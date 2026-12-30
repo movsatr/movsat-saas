@@ -69,8 +69,8 @@ function FinanceiroContent() {
     if (billingRes.error) toast.error(friendlyError(billingRes.error, 'financeiro'));
 
     const [finRes, assocRes] = await Promise.all([
-      supabase.from('financeiro').select('*, associado:associados(nome)').order('data_vencimento', { ascending: false }),
-      supabase.from('associados').select('id, nome, status').order('nome'),
+      supabase.from('financeiro').select('*, associado:clientes(nome)').order('data_vencimento', { ascending: false }),
+      supabase.from('clientes').select('id, nome, status').order('nome'),
     ]);
     if (finRes.error) toast.error(friendlyError(finRes.error, 'financeiro'));
     if (assocRes.error) toast.error(friendlyError(assocRes.error, 'associados'));
