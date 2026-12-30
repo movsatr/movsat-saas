@@ -129,7 +129,9 @@ BEGIN
   IF NEW.tipo = 'instalacao' THEN
     IF v_current_tracker IS NOT NULL AND v_current_tracker <> NEW.rastreador_id THEN
       UPDATE public.rastreadores
-         SET status = 'inativo', associado_id = NULL
+         SET status = 'inativo',
+             associado_id = NULL,
+             veiculo_placa = NULL
        WHERE id = v_current_tracker;
     END IF;
 
@@ -160,7 +162,9 @@ BEGIN
     END IF;
     UPDATE public.veiculos SET rastreador_id = NULL WHERE id = NEW.veiculo_id;
     UPDATE public.rastreadores
-       SET status = 'inativo', associado_id = NULL
+       SET status = 'inativo',
+           associado_id = NULL,
+           veiculo_placa = NULL
      WHERE id = NEW.rastreador_id;
   END IF;
 
