@@ -244,9 +244,9 @@ export function DiretoriaDashboard() {
 
         <ChartCard title="Fluxo de caixa" subtitle="Valores previstos e recebidos nos últimos 6 meses">
           <GroupedBarChart
-            data={charts.cashFlow.map((d) => ({ label: d.month, values: { tado: d.tado, realizado: d.realizado } }))}
+            data={charts.cashFlow.map((d) => ({ label: d.month, values: { previsto: d.previsto, realizado: d.realizado } }))}
             series={[
-              { key: 'tado', color: 'red', label: 'Previsto' },
+              { key: 'previsto', color: 'red', label: 'Previsto' },
               { key: 'realizado', color: 'green', label: 'Realizado' },
             ]}
           />
