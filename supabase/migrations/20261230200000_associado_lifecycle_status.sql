@@ -77,3 +77,44 @@ $$;
 
 REVOKE ALL ON FUNCTION public.gerar_mensalidades_recorrentes() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.gerar_mensalidades_recorrentes() TO authenticated;
+
+-- A client cannot bypass the lifecycle rule by writing directly to the API.
+-- Existing financial records may still be updated/settled after deactivation.
+CREATE OR REPLACE FUNCTION public.prevent_inactive_associate_new_operations()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_status text;
+BEGIN
+  IF NEW.associado_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT status INTO v_status
+    FROM public.associados
+   WHERE id = NEW.associado_id;
+
+  IF v_status IS DISTINCT FROM 'ativo' THEN
+    RAISE EXCEPTION 'Associado inativo não pode receber novas operações ou cobranças.'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.prevent_inactive_associate_new_operations() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_prevent_inactive_associate_os_insert ON public.ordens_servico;
+CREATE TRIGGER trg_prevent_inactive_associate_os_insert
+BEFORE INSERT ON public.ordens_servico
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_inactive_associate_new_operations();
+
+DROP TRIGGER IF EXISTS trg_prevent_inactive_associate_financeiro_insert ON public.financeiro;
+CREATE TRIGGER trg_prevent_inactive_associate_financeiro_insert
+BEFORE INSERT ON public.financeiro
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_inactive_associate_new_operations();
