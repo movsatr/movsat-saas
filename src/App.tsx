@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { NavProvider, useNav } from '@/contexts/NavContext';
 import { LoginScreen } from '@/components/LoginScreen';
+import { ResetPasswordScreen } from '@/components/ResetPasswordScreen';
 import { AppShell } from '@/components/AppShell';
 import { ToastContainer } from '@/components/ToastContainer';
 import { useToasts } from '@/lib/toast';
@@ -21,6 +22,7 @@ import { Tarefas } from '@/pages/Tarefas';
 import { Veiculos } from '@/pages/Veiculos';
 
 import type { Role } from '@/types';
+import type { PageKey } from '@/contexts/NavContext';
 
 function PageRouter() {
   const { page } = useNav();
@@ -28,7 +30,7 @@ function PageRouter() {
 
   const role: Role = profile?.role || 'operador';
 
-  const access: Record<string, Role[]> = {
+  const access: Record<PageKey, Role[]> = {
     dashboard: ['operador', 'supervisor', 'diretoria', 'administrador'],
     associados: ['operador', 'supervisor', 'diretoria', 'administrador'],
     rastreadores: ['operador', 'supervisor', 'diretoria', 'administrador'],
@@ -44,13 +46,7 @@ function PageRouter() {
     administrador: ['administrador'],
   };
 
-  const allowed =
-    access[page] || [
-      'operador',
-      'supervisor',
-      'diretoria',
-      'administrador',
-    ];
+  const allowed = access[page];
 
   if (!allowed.includes(role)) {
     return (
@@ -100,7 +96,7 @@ function PageRouter() {
 }
 
 function AppContent() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, passwordRecovery, signOut } = useAuth();
   const toastApi = useToasts();
 
   if (loading) {
@@ -111,12 +107,37 @@ function AppContent() {
     );
   }
 
-  if (!session || !profile) {
+  if (passwordRecovery) {
+    return (
+      <>
+        <ResetPasswordScreen />
+        <ToastContainer {...toastApi} />
+      </>
+    );
+  }
+
+  if (!session) {
     return (
       <>
         <LoginScreen />
         <ToastContainer {...toastApi} />
       </>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+        <div className="w-full max-w-md rounded-xl border border-red-200 bg-white p-6 text-center dark:border-red-900/50 dark:bg-slate-900">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-white">Acesso não autorizado</h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Esta conta não possui um perfil ativo no MovSat OS. Solicite a liberação à administração.
+          </p>
+          <button type="button" onClick={() => void signOut()} className="mt-5 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">
+            Sair
+          </button>
+        </div>
+      </div>
     );
   }
 

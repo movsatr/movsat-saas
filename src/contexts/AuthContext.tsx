@@ -22,6 +22,7 @@ interface AuthState {
     email: string,
     password: string
   ) => Promise<{ error: string | null }>;
+  requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (
     password: string
   ) => Promise<{ error: string | null }>;
@@ -231,6 +232,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const requestPasswordReset = useCallback(
+    async (email: string) => {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo: window.location.origin }
+      );
+
+      return { error: error ? friendlyAuthError(error) : null };
+    },
+    []
+  );
+
   const updatePassword = useCallback(
     async (password: string) => {
       console.log(
@@ -289,6 +302,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         passwordRecovery,
         signIn,
+        requestPasswordReset,
         updatePassword,
         finishPasswordRecovery,
         signOut,
