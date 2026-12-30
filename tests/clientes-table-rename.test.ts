@@ -25,6 +25,8 @@ test('customer table is renamed in place without copying or deleting customer re
   assert.match(migration, /ALTER TABLE public\.associados RENAME TO clientes/);
   assert.doesNotMatch(migration, /\b(?:INSERT INTO|DELETE FROM|TRUNCATE)\s+public\.clientes\b/i);
   assert.match(migration, /COMMENT ON TABLE public\.clientes/);
+  assert.match(migration, /CREATE VIEW public\.associados[\s\S]*?AS SELECT \* FROM public\.clientes/);
+  assert.match(migration, /security_invoker = true/);
 });
 
 test('foreign-key payload columns remain compatible while the referenced table changes', () => {
