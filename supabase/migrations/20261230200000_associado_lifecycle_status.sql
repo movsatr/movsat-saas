@@ -11,7 +11,7 @@ ALTER TABLE public.associados
   ALTER COLUMN cobranca_desde SET DEFAULT ((now() AT TIME ZONE 'America/Sao_Paulo')::date),
   ALTER COLUMN cobranca_desde SET NOT NULL;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -93,14 +93,14 @@ CREATE OR REPLACE FUNCTION public.set_associado_billing_start_on_reactivation()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF OLD.status = 'inativo' AND NEW.status = 'ativo' THEN
     NEW.cobranca_desde := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.set_associado_billing_start_on_reactivation() FROM PUBLIC, anon, authenticated;
 
