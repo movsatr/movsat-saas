@@ -109,7 +109,9 @@ export function Administrador() {
       .order('created_at', { ascending: false })
       .limit(20);
 
-    if (!queryError) {
+    if (queryError) {
+      setError((current) => current ?? `Não foi possível carregar a auditoria: ${queryError.message}`);
+    } else {
       setActivities((data || []) as Activity[]);
     }
 
@@ -123,6 +125,13 @@ export function Administrador() {
 
   const changeRole = async (user: AdminUser, role: Role) => {
     if (role === user.role) return;
+
+    // Evita auto-rebaixamento pela interface. A proteção definitiva deve
+    // permanecer na RPC set_user_role, independentemente do cliente.
+    if (user.id === profile?.id) {
+      setError('Por segurança, não é permitido alterar o próprio perfil administrador.');
+      return;
+    }
 
     setSaving(user.id);
     setError(null);
@@ -386,6 +395,11 @@ export function Administrador() {
 
                       <span className="font-medium text-slate-900 dark:text-white">
                         {user.name}
+                        {user.id === profile?.id && (
+                          <span className="ml-2 text-xs font-normal text-slate-400">
+                            (você)
+                          </span>
+                        )}
                       </span>
                     </div>
                   </td>
@@ -397,7 +411,12 @@ export function Administrador() {
                   <td className="px-5 py-4">
                     <select
                       value={user.role}
-                      disabled={saving === user.id}
+                      disabled={saving === user.id || user.id === profile?.id}
+                      title={
+                        user.id === profile?.id
+                          ? 'O próprio administrador não pode alterar seu perfil.'
+                          : 'Alterar perfil de acesso'
+                      }
                       onChange={(event) =>
                         changeRole(user, event.target.value as Role)
                       }
